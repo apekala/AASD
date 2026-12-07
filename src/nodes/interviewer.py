@@ -1,13 +1,13 @@
-from typing import Literal
+from typing import Literal, assert_never
 
-from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
-from src.state import AppState, Poll
+from src.state import AppState, PlanDecision, Poll, PollPurpose
 
-INTERRUPT_TYPE = "poll"
+POLL = "poll"
+PLAN_REVIEW = "plan_review"
 
-_POLLS: dict[str, Poll] = {
+_POLLS: dict[PollPurpose, Poll] = {
     "profile": {
         "purpose": "profile",
         "questions": [
@@ -46,21 +46,39 @@ _POLLS: dict[str, Poll] = {
 }
 
 
-def interviewer(state: AppState) -> Command[Literal["coordinator", "__end__"]]:
-    """Creates a poll (hardcoded), hands it to the user and waits for the answers."""
-    purpose = state.get("poll_purpose", "profile")
-    poll = _POLLS[purpose]
+def interviewer(state: AppState) -> Command[Literal["coordinator"]]:
+    """The only node that talks to the user. Pauses the graph until the user responds.
 
-    # Pauses the graph; resumes with the user's answers (question id -> answer).
-    answers: dict[str, str] = interrupt({"type": INTERRUPT_TYPE, "poll": poll})
+    - profile / rejection_reason: hands the user a (hardcoded) poll, stores the answers
+    - plan_review: shows the user the plan, stores their accept/reject decision
+    """
+    purpose = state.get("interview_purpose", "profile")
 
     if purpose == "profile":
-        update: AppState = {"poll": poll, "profile": answers}
+        poll = _POLLS[purpose]
+        # Resumes with the user's answers (question id -> answer).
+        answers: dict[str, str] = interrupt({"type": POLL, "poll": poll})
+        update: AppState = {
+            "poll": poll,
+            "profile": answers,
+            "log": [f"interviewer: collected profile poll answers {answers}"],
+        }
     elif purpose == "rejection_reason":
-        update = {"poll": poll, "rejection_reasons": [answers]}
+        poll = _POLLS[purpose]
+        answers = interrupt({"type": POLL, "poll": poll})
+        update = {
+            "poll": poll,
+            "rejection_reasons": [answers],
+            "log": [f"interviewer: collected rejection reason {answers}"],
+        }
+    elif purpose == "plan_review":
+        # Resumes with "accepted" or "rejected".
+        decision: PlanDecision = interrupt({"type": PLAN_REVIEW, "plan": state["plan"]})
+        update = {
+            "plan_decision": decision,
+            "log": [f"interviewer: user {decision} the plan"],
+        }
     else:
-        _unreachable: Literal[None] = purpose  # exhaustiveness check for type checkers
-        return Command(goto=END)
+        assert_never(purpose)
 
-    update["log"] = [f"interviewer: collected '{purpose}' poll answers {answers}"]
     return Command(update=update, goto="coordinator")

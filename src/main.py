@@ -6,8 +6,7 @@ from typing import Any
 from langgraph.types import Command
 
 from src.graph import build_graph
-from src.nodes.coordinator import INTERRUPT_TYPE as PLAN_DECISION
-from src.nodes.interviewer import INTERRUPT_TYPE as POLL
+from src.nodes.interviewer import PLAN_REVIEW, POLL
 from src.state import Plan, Poll
 
 
@@ -43,7 +42,7 @@ def ask_plan_decision(plan: Plan) -> str:
 def handle_interrupt(payload: dict[str, Any]) -> Any:
     if payload["type"] == POLL:
         return ask_poll(payload["poll"])
-    if payload["type"] == PLAN_DECISION:
+    if payload["type"] == PLAN_REVIEW:
         return ask_plan_decision(payload["plan"])
     raise ValueError(f"Unknown interrupt type: {payload['type']}")
 
@@ -55,10 +54,17 @@ def main() -> None:
 
     while True:
         resume_value = None
-        for chunk in graph.stream(next_input, config, stream_mode="updates"):
+        # subgraphs=True also streams updates from inside the knowledge subgraph.
+        for namespace, chunk in graph.stream(
+            next_input, config, stream_mode="updates", subgraphs=True
+        ):
             for node, update in chunk.items():
                 if node == "__interrupt__":
                     resume_value = handle_interrupt(update[0].value)
+                elif node == "researcher" and not namespace:
+                    # The subgraph node's own update repeats the logs already printed
+                    # from inside it.
+                    continue
                 else:
                     for line in (update or {}).get("log", []):
                         print(line)

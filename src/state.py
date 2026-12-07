@@ -2,6 +2,8 @@ from operator import add
 from typing import Annotated, Literal, TypedDict
 
 PollPurpose = Literal["profile", "rejection_reason"]
+# Everything the interviewer can ask the user for: the polls plus the plan review.
+InterviewPurpose = Literal["profile", "plan_review", "rejection_reason"]
 PlanDecision = Literal["accepted", "rejected"]
 
 
@@ -33,7 +35,7 @@ class Plan(TypedDict):
 
 class AppState(TypedDict, total=False):
     # Set by the coordinator before handing control to the interviewer.
-    poll_purpose: PollPurpose
+    interview_purpose: InterviewPurpose
     # Latest poll created by the interviewer (kept for inspection/debugging).
     poll: Poll
     # Answers to the "profile" poll: question id -> answer.
@@ -43,6 +45,7 @@ class AppState(TypedDict, total=False):
     # Sport knowledge gathered by the researcher.
     knowledge: list[Source]
     plan: Plan | None
-    plan_decision: PlanDecision
+    # The user's verdict on the current plan; None until the plan has been reviewed.
+    plan_decision: PlanDecision | None
     # Human-readable trace of what each node did.
     log: Annotated[list[str], add]

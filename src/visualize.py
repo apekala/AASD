@@ -13,7 +13,8 @@ OUTPUT_DIR = Path("out")
 
 
 def main() -> None:
-    graph = build_graph().get_graph()
+    # xray=True expands the knowledge subgraph instead of drawing it as one box.
+    graph = build_graph().get_graph(xray=True)
     OUTPUT_DIR.mkdir(exist_ok=True)
 
     print(graph.draw_ascii())

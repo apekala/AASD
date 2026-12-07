@@ -1,27 +1,26 @@
-from typing import Literal
+from typing import Literal, assert_never
 
 from langgraph.graph import END
-from langgraph.types import Command, interrupt
+from langgraph.types import Command
 
-from src.state import AppState, PlanDecision
-
-INTERRUPT_TYPE = "plan_decision"
+from src.state import AppState
 
 
 def coordinator(
     state: AppState,
 ) -> Command[Literal["interviewer", "planner", "__end__"]]:
-    """Orchestrates the flow:
+    """Orchestrates the flow. All user interaction is delegated to the interviewer.
 
-    1. no profile yet      -> ask interviewer for a poll
-    2. no plan yet         -> ask planner for a plan (planner uses researcher)
-    3. plan present        -> ask the user to accept/reject it
-       accepted -> end; rejected -> ask interviewer for a rejection-reason poll, then re-plan
+    1. no profile yet      -> interviewer: profile poll
+    2. no plan yet         -> planner (which uses the researcher)
+    3. plan not reviewed   -> interviewer: plan review
+    4. plan accepted       -> end
+       plan rejected       -> interviewer: rejection-reason poll, then re-plan
     """
     if not state.get("profile"):
         return Command(
             update={
-                "poll_purpose": "profile",
+                "interview_purpose": "profile",
                 "log": ["coordinator: asking interviewer for a profile poll"],
             },
             goto="interviewer",
@@ -34,23 +33,27 @@ def coordinator(
             goto="planner",
         )
 
-    # Pauses the graph; resumes with "accepted" or "rejected".
-    decision: PlanDecision = interrupt({"type": INTERRUPT_TYPE, "plan": plan})
-
-    if decision == "accepted":
+    decision = state.get("plan_decision")
+    if decision is None:
         return Command(
             update={
-                "plan_decision": decision,
-                "log": [f"coordinator: plan v{plan['version']} accepted"],
+                "interview_purpose": "plan_review",
+                "log": [f"coordinator: asking interviewer to review plan v{plan['version']}"],
             },
+            goto="interviewer",
+        )
+    if decision == "accepted":
+        return Command(
+            update={"log": [f"coordinator: plan v{plan['version']} accepted"]},
             goto=END,
         )
     if decision == "rejected":
         return Command(
             update={
+                # Clearing both makes the next pass go through the planner and a new review.
                 "plan": None,
-                "plan_decision": decision,
-                "poll_purpose": "rejection_reason",
+                "plan_decision": None,
+                "interview_purpose": "rejection_reason",
                 "log": [
                     f"coordinator: plan v{plan['version']} rejected, "
                     "asking interviewer for a rejection-reason poll"
@@ -58,5 +61,4 @@ def coordinator(
             },
             goto="interviewer",
         )
-    _unreachable: Literal[None] = decision  # exhaustiveness check for type checkers
-    return Command(goto=END)
+    assert_never(decision)
