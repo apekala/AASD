@@ -1,22 +1,13 @@
 from operator import add
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 
-PollPurpose = Literal["profile", "rejection_reason"]
-# Everything the interviewer can ask the user for: the polls plus the plan review.
-InterviewPurpose = Literal["profile", "plan_review", "rejection_reason"]
-PlanDecision = Literal["accepted", "rejected"]
+RunType = Literal["first_run", "follow_up", "automation_update"]
+QuestionKind = Literal["fact", "verdict"]
 
 
-class PollQuestion(TypedDict):
-    id: str
-    text: str
-    # Predefined choices; an empty list means a free-text answer.
-    options: list[str]
-
-
-class Poll(TypedDict):
-    purpose: PollPurpose
-    questions: list[PollQuestion]
+def reason_key(question_id: str) -> str:
+    """Answer key under which a UI sends the reason for a `reason_for` option."""
+    return f"{question_id}_reason"
 
 
 class Source(TypedDict):
@@ -31,21 +22,48 @@ class Plan(TypedDict):
     sessions: list[str]
     rationale: str
     sources: list[str]
+    # True while the planner still has open research requests or user questions.
+    is_draft: bool
+
+
+class Question(TypedDict):
+    id: str  # the fact key for kind="fact"
+    text: str
+    options: list[str]  # empty = free text
+    kind: QuestionKind
+    # Options that need a free-text reason. When the user picks one, the UI must
+    # also send the reason under `reason_key(id)`; it is stored as feedback.
+    reason_for: NotRequired[list[str]]
+
+
+class Interaction(TypedDict):
+    plan: Plan | None  # shown above the questions (draft or ready plan)
+    questions: list[Question]
+
+
+class InformationGap(TypedDict):
+    """Missing information that only the user can provide."""
+
+    topic: str
+    description: str
 
 
 class AppState(TypedDict, total=False):
-    # Set by the coordinator before handing control to the interviewer.
-    interview_purpose: InterviewPurpose
-    # Latest poll created by the interviewer (kept for inspection/debugging).
-    poll: Poll
-    # Answers to the "profile" poll: question id -> answer.
-    profile: dict[str, str]
-    # Answers to "rejection_reason" polls, one entry per rejected plan.
-    rejection_reasons: Annotated[list[dict[str, str]], add]
-    # Sport knowledge gathered by the researcher.
-    knowledge: list[Source]
-    plan: Plan | None
-    # The user's verdict on the current plan; None until the plan has been reviewed.
-    plan_decision: PlanDecision | None
+    """Working data of the current thread only.
+
+    What the system knows about the user (facts, knowledge, feedback, accepted plans)
+    lives in the history store (`src/history.py`), not here.
+    """
+
+    run_type: RunType
+    # Set by a follow_up run input; `route` saves it as feedback and clears it.
+    user_update: str | None
+    plan: Plan | None  # the plan of this thread; None before the first plan
+    plan_accepted: bool | None  # None = not reviewed yet
+    information_gaps: list[InformationGap]  # latest planner output, read by generate_followup_poll
+    research_requests: list[str]  # latest planner output, read by search_web
+    pending_interaction: Interaction | None
+    needs_planning: bool  # set by route and ask_user, cleared by create_plan
+    gap_rounds: int  # incremented whenever the planner asks for research or user info
     # Human-readable trace of what each node did.
     log: Annotated[list[str], add]
