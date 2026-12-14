@@ -11,10 +11,16 @@ from langchain_core.runnables import RunnableConfig
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.store.base import BaseStore
 
-from src.agents.researcher.prompts import RESEARCH_PROMPT
 from src.config import MAX_WEB_SOURCES, MODEL_NAME
 from src.history import load_history, save_knowledge, user_id_from
 from src.state import AppState, Source
+
+RESEARCH_PROMPT = (
+    "Search the web for evidence-based information that answers the research requests "
+    "below, taking the athlete's details into account, and summarize the key findings.\n\n"
+    "Research requests:\n{requests}\n\n"
+    "Athlete details:\n{facts}"
+)
 
 
 def _research_llm() -> Any:

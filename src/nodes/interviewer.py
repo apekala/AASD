@@ -13,7 +13,6 @@ from langgraph.store.base import BaseStore
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
-from src.agents.interviewer.prompts import FOLLOWUP_QUESTIONS_PROMPT
 from src.config import MODEL_NAME
 from src.history import (
     load_history,
@@ -23,6 +22,17 @@ from src.history import (
     user_id_from,
 )
 from src.state import AppState, Interaction, Question, reason_key
+
+FOLLOWUP_QUESTIONS_PROMPT = (
+    "You are the interviewer of a training assistant. The planner is missing the "
+    "information listed below, which only the user can provide. Turn each item into one "
+    "short, friendly question for the user.\n"
+    "- id: a short snake_case key naming the fact (e.g. 'knee_injury').\n"
+    "- options: a few predefined choices when the answer is naturally a choice, "
+    "otherwise an empty list for a free-text answer.\n"
+    "Ask only what is listed and ask nothing twice. Known user facts are given so you "
+    "do not ask for them again."
+)
 
 VERDICT_ID = "verdict"
 # The verdict question id and its reason key must not clash with LLM-made fact ids.

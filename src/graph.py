@@ -3,14 +3,10 @@ from langgraph.graph import START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.memory import InMemoryStore
 
-from src.agents.coordinator.nodes import orchestrate
-from src.agents.interviewer.nodes import (
-    ask_initial_poll,
-    ask_plan_review,
-    ask_followup_poll,
-)
-from src.agents.planner.nodes import create_plan
-from src.agents.researcher.nodes import search_web
+from src.nodes.coordinator import orchestrate
+from src.nodes.interviewer import ask_followup_poll, ask_initial_poll, ask_plan_review
+from src.nodes.planner import create_plan
+from src.nodes.researcher import search_web
 from src.state import AppState
 
 
