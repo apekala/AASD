@@ -6,6 +6,7 @@ from langgraph.store.base import BaseStore
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 
+from src.agents.interviewer.nodes import ask_user
 from src.agents.planner.prompts import FINAL_PLAN_INSTRUCTION, PLANNER_SYSTEM_PROMPT
 from src.config import MAX_GAP_ROUNDS, MODEL_NAME
 from src.history import History, load_history, user_id_from
@@ -83,13 +84,23 @@ def _build_prompt(history: History, previous: Plan | None, final_round: bool) ->
 
 def create_plan(
     state: AppState, config: RunnableConfig, store: BaseStore
-) -> Command[Literal["search_web", "generate_followup_poll", "route"]]:
+) -> Command[Literal["search_web", "ask_followup_poll", "orchestrate"]]:
     """Builds a plan and/or asks for more information, then routes itself.
 
-    research requests -> search_web, missing user info -> generate_followup_poll,
-    ready plan -> route. Once MAX_GAP_ROUNDS is reached the planner must deliver a
+    research requests -> search_web, missing user info -> ask_followup_poll,
+    ready plan -> orchestrate. Once MAX_GAP_ROUNDS is reached the planner must deliver a
     final plan and any requests or gaps are dropped, which bounds the loops.
+    A pending follow-up poll is asked first; if the user accepts the draft there, it
+    hands over to orchestrate instead of planning again.
     """
+    asked: AppState = {}
+    interaction = state.get("pending_interaction")
+    if interaction is not None:
+        asked = ask_user(interaction, config, store)
+        if asked.get("plan_accepted"):
+            asked["log"] = [*asked["log"], "create_plan: draft accepted -> orchestrate"]
+            return Command(update=asked, goto="orchestrate")
+
     gap_rounds = state.get("gap_rounds", 0)
     final_round = gap_rounds >= MAX_GAP_ROUNDS
 
@@ -113,6 +124,7 @@ def create_plan(
 
     is_draft = bool(requests or gaps)
     update: AppState = {
+        **asked,
         "needs_planning": False,
         "plan_accepted": None,
         "research_requests": requests,
@@ -136,10 +148,13 @@ def create_plan(
         log = "create_plan: no plan yet"
 
     if requests:
-        goto: Literal["search_web", "generate_followup_poll", "route"] = "search_web"
+        goto: Literal["search_web", "ask_followup_poll", "orchestrate"] = "search_web"
     elif gaps:
-        goto = "generate_followup_poll"
+        goto = "ask_followup_poll"
     else:
-        goto = "route"
-    update["log"] = [f"{log}, {len(requests)} research requests, {len(gaps)} user gaps -> {goto}"]
+        goto = "orchestrate"
+    update["log"] = [
+        *asked.get("log", []),
+        f"{log}, {len(requests)} research requests, {len(gaps)} user gaps -> {goto}",
+    ]
     return Command(update=update, goto=goto)

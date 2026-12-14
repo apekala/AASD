@@ -56,14 +56,14 @@ class AppState(TypedDict, total=False):
     """
 
     run_type: RunType
-    # Set by a follow_up run input; `route` saves it as feedback and clears it.
+    # Set by a follow_up run input; `orchestrate` saves it as feedback and clears it.
     user_update: str | None
     plan: Plan | None  # the plan of this thread; None before the first plan
     plan_accepted: bool | None  # None = not reviewed yet
-    information_gaps: list[InformationGap]  # latest planner output, read by generate_followup_poll
+    information_gaps: list[InformationGap]  # latest planner output, read by ask_followup_poll
     research_requests: list[str]  # latest planner output, read by search_web
-    pending_interaction: Interaction | None
-    needs_planning: bool  # set by route and ask_user, cleared by create_plan
+    pending_interaction: Interaction | None  # follow-up poll, asked by create_plan
+    needs_planning: bool  # set by orchestrate and ask_user, cleared by create_plan
     gap_rounds: int  # incremented whenever the planner asks for research or user info
     # Human-readable trace of what each node did.
     log: Annotated[list[str], add]

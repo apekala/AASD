@@ -19,7 +19,7 @@ def follow_up_input(
 ) -> AppState:
     """A later interaction by a user the system already knows (same thread).
 
-    Carries only the update; `route` resets whatever the new planning round needs.
+    Carries only the update; `orchestrate` resets whatever the new planning round needs.
     """
     return {"run_type": "follow_up", "user_update": update}
 

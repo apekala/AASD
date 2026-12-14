@@ -1,7 +1,8 @@
 """Interviewer: everything that talks to the user.
 
-The poll builders prepare a `pending_interaction`; `ask_user` is the only node that
-calls `interrupt()` and turns the answers into state updates.
+`ask_user` is a plain function, not a node: the node that needs answers calls it, so
+the graph continues from that node. It must run before any LLM call or other side
+effect in the calling node, because the node re-runs from the top on resume.
 """
 
 from typing import Any, assert_never
@@ -79,22 +80,25 @@ def _followup_llm() -> Any:
     return ChatGoogleGenerativeAI(model=MODEL_NAME).with_structured_output(FollowupQuestions)
 
 
-def prepare_initial_poll(state: AppState) -> AppState:
-    """Puts the preset poll that gets to know a new user into pending_interaction."""
+def ask_initial_poll(state: AppState, config: RunnableConfig, store: BaseStore) -> AppState:
+    """Asks the preset poll that gets to know a new user."""
     interaction: Interaction = {"plan": None, "questions": list(_INITIAL_POLL)}
-    return {
-        "pending_interaction": interaction,
-        "log": ["prepare_initial_poll: prepared the initial poll"],
-    }
+    update = ask_user(interaction, config, store)
+    update["log"] = ["ask_initial_poll: asked the initial poll", *update["log"]]
+    return update
 
 
-def generate_followup_poll(
+def ask_followup_poll(
     state: AppState, config: RunnableConfig, store: BaseStore
 ) -> AppState:
-    """Turns the planner's information gaps into questions, shown with the draft plan."""
+    """Turns the planner's information gaps into questions, shown with the draft plan.
+
+    Only prepares pending_interaction; `create_plan` asks it. Asking here would re-run
+    the LLM on resume and could produce different questions than the ones answered.
+    """
     gaps = state.get("information_gaps") or []
     if not gaps:
-        raise ValueError("generate_followup_poll: no information_gaps in state")
+        raise ValueError("ask_followup_poll: no information_gaps in state")
 
     known_facts = load_history(store, user_id_from(config))["user_facts"]
     facts = "\n".join(f"- {key}: {value}" for key, value in known_facts.items())
@@ -131,15 +135,15 @@ def generate_followup_poll(
     interaction: Interaction = {"plan": draft_plan, "questions": questions}
     return {
         "pending_interaction": interaction,
-        "log": [f"generate_followup_poll: asking {len(questions)} questions"],
+        "log": [f"ask_followup_poll: prepared {len(questions)} questions"],
     }
 
 
-def prepare_plan_review(state: AppState) -> AppState:
-    """Attaches the ready plan to a verdict question. Rejecting it requires a reason."""
+def ask_plan_review(state: AppState, config: RunnableConfig, store: BaseStore) -> AppState:
+    """Shows the ready plan with a verdict question. Rejecting it requires a reason."""
     plan = state.get("plan")
     if plan is None:
-        raise ValueError("prepare_plan_review: no plan in state")
+        raise ValueError("ask_plan_review: no plan in state")
     interaction: Interaction = {
         "plan": plan,
         "questions": [
@@ -152,14 +156,15 @@ def prepare_plan_review(state: AppState) -> AppState:
             },
         ],
     }
-    return {
-        "pending_interaction": interaction,
-        "log": [f"prepare_plan_review: prepared review of plan v{plan['version']}"],
-    }
+    update = ask_user(interaction, config, store)
+    update["log"] = [f"ask_plan_review: asked to review plan v{plan['version']}", *update["log"]]
+    return update
 
 
-def ask_user(state: AppState, config: RunnableConfig, store: BaseStore) -> AppState:
-    """The only interrupt in the graph: shows pending_interaction and stores the answers.
+def ask_user(interaction: Interaction, config: RunnableConfig, store: BaseStore) -> AppState:
+    """The only interrupt in the graph: shows the interaction and stores the answers.
+
+    Returns the state update for the calling node to merge into its own.
 
     Resumes with {question_id: answer}. Answers are mapped by question kind:
     fact -> saved as a user fact, verdict -> plan_accepted.
@@ -168,10 +173,6 @@ def ask_user(state: AppState, config: RunnableConfig, store: BaseStore) -> AppSt
     Facts, feedback and accepted plans go to the user's history in the store.
     Unless the plan was accepted, planning is needed again afterwards.
     """
-    interaction = state.get("pending_interaction")
-    if interaction is None:
-        raise ValueError("ask_user: no pending_interaction in state")
-
     answers: dict[str, str] = interrupt(interaction)
 
     facts: dict[str, str] = {}
@@ -198,7 +199,7 @@ def ask_user(state: AppState, config: RunnableConfig, store: BaseStore) -> AppSt
     save_facts(store, user_id, facts)
     for reason in feedback:
         save_feedback(store, user_id, reason)
-    plan = state.get("plan")
+    plan = interaction["plan"]
     if plan_accepted and plan is not None:
         save_accepted_plan(store, user_id, plan)
 
