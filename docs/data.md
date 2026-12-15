@@ -1,0 +1,35 @@
+# Data
+
+| | Graph state | History store |
+|---|---|---|
+| Scope | one thread (one CLI session) | per user, or shared by all |
+| Schema | `AppState` in [`state.py`](../src/state.py) | [`history.py`](../src/history.py), [`training_models.py`](../src/training_models.py) |
+| Access | node arg `state` | node arg `store`, only via `history.py` |
+
+Anything that must outlive a thread goes in the store.
+
+`config["configurable"]` needs `thread_id` (selects state) and `user_id` (selects store data; no authentication). The CLI sets `user_id` from `--user`, else the system username.
+
+## Store namespaces
+
+User part of a namespace is `user_id` with `.` and `%` escaped (the store forbids `.`).
+
+| Namespace | Scope | Holds | Items |
+|---|---|---|---|
+| `(user, "facts")` | user | facts from questions | one per fact key |
+| `(user, "plans")` | user | accepted plans | one per plan |
+| `(user, "feedback")` | user | rejection reasons, updates, deviations | one per entry |
+| `(user, "trainings")` | user | `TrainingRecord` with diagnosis | one per training |
+| `("shared", "knowledge")` | all users | research sources | one per URL hash |
+
+- One item per entry, so concurrent runs never overwrite each other.
+- `load_history` returns facts, plans, feedback and all knowledge; the planner reads it. Knowledge is not filtered by relevance.
+- A user with facts is "known": the CLI skips the setup poll for them.
+
+## Adding data
+
+| You want | Do |
+|---|---|
+| a per-run field | add to `AppState`; reset in `planning_round_reset` if each planning round starts fresh |
+| per-user data | new group in `history.py`, one item per entry |
+| data for all users | fixed namespace like `("shared", "knowledge")` |

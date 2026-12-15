@@ -90,7 +90,7 @@ def search_web(state: AppState, config: RunnableConfig, store: BaseStore) -> App
                 "takeaway": response.text,
             }
         ]
-    save_knowledge(store, user_id, sources)
+    save_knowledge(store, sources)
     queries = ", ".join(grounding.get("web_search_queries") or [])
     return {
         "research_requests": [],
