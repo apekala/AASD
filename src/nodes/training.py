@@ -9,25 +9,17 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from langchain_core.messages import (
-    AIMessage,
-    AnyMessage,
-    HumanMessage,
-    RemoveMessage,
-    SystemMessage,
-    ToolMessage,
-)
+from langchain.agents import create_agent
+from langchain.agents.structured_output import ToolStrategy
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import tool
+from langchain_core.tools import BaseTool, tool
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import END
-from langgraph.graph.message import REMOVE_ALL_MESSAGES
-from langgraph.prebuilt import ToolNode, ToolRuntime
 from langgraph.store.base import BaseStore
 from langgraph.types import Command
 from pydantic import BaseModel, Field, field_validator
 
-from src.config import MAX_HISTORY_READS, MODEL_NAME, RECENT_TRAININGS, REPLAN_MIN_SEVERITY
+from src.config import MODEL_NAME, RECENT_TRAININGS, REPLAN_MIN_SEVERITY
 from src.history import (
     get_training,
     load_history,
@@ -70,7 +62,8 @@ ASSESS_SYSTEM_PROMPT = (
     "- reason: one or two sentences explaining the diagnosis. Mention the pattern in "
     "the recent trainings when it matters.\n"
     "If the trainings shown are not enough to see a pattern, call read_older_trainings "
-    "with the date of the oldest training you have seen; skip it when they are enough.\n"
+    "first; you may call it several times at once (e.g. for different periods). "
+    "Skip it when they are enough.\n"
     "One planned session that the user did differently is not a reason for a high "
     "severity on its own; a rest day or an extra easy session is usually fine."
 )
@@ -115,34 +108,6 @@ def _register_llm() -> Any:
     return ChatGoogleGenerativeAI(model=MODEL_NAME).with_structured_output(TrainingDraft)
 
 
-@tool
-def read_older_trainings(before: str, count: int, runtime: ToolRuntime) -> str:
-    """Reads up to `count` trainings performed before `before`, newest first.
-
-    `before` is an ISO 8601 datetime, normally the date of the oldest training you have seen.
-    """
-    try:
-        cutoff = datetime.fromisoformat(before.strip())
-    except ValueError:
-        return f"'{before}' is not an ISO 8601 datetime."
-    if cutoff.tzinfo is None:
-        cutoff = cutoff.replace(tzinfo=UTC)
-    older = recent_trainings(
-        runtime.store,
-        user_id_from(runtime.config),
-        max(1, min(count, RECENT_TRAININGS)),
-        before=cutoff,
-        exclude_id=runtime.state.get("training_id"),
-    )
-    if not older:
-        return "There are no older trainings."
-    return "\n".join(_format_training(record) for record in older)
-
-
-# Runs the assessor's read_older_trainings calls and returns to assess_training.
-read_trainings = ToolNode([read_older_trainings], messages_key="assessment_messages")
-
-
 def register_training(state: AppState, config: RunnableConfig, store: BaseStore) -> AppState:
     """Turns the raw training input into a record and stores it."""
     raw = state.get("training_input")
@@ -173,7 +138,6 @@ def register_training(state: AppState, config: RunnableConfig, store: BaseStore)
     return {
         "training_input": None,
         "training_id": record.id,
-        "assessment_messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES)],
         "log": [
             f"register_training: stored '{record.activity}' training from {source} "
             f"({record.performed_at.isoformat()}, {len(record.metrics)} metrics)"
@@ -215,16 +179,42 @@ def _build_assess_prompt(
     )
 
 
+def _older_trainings_tool(store: BaseStore, user_id: str, exclude_id: str) -> BaseTool:
+    @tool
+    def read_older_trainings(before: str, count: int) -> str:
+        """Reads up to `count` trainings performed before `before`, newest first.
+
+        `before` is an ISO 8601 datetime, normally the date of the oldest training you have seen.
+        """
+        try:
+            cutoff = datetime.fromisoformat(before.strip())
+        except ValueError:
+            return f"'{before}' is not an ISO 8601 datetime."
+        if cutoff.tzinfo is None:
+            cutoff = cutoff.replace(tzinfo=UTC)
+        older = recent_trainings(
+            store,
+            user_id,
+            max(1, min(count, RECENT_TRAININGS)),
+            before=cutoff,
+            exclude_id=exclude_id,
+        )
+        if not older:
+            return "There are no older trainings."
+        return "\n".join(_format_training(record) for record in older)
+
+    return read_older_trainings
+
+
 def assess_training(
     state: AppState, config: RunnableConfig, store: BaseStore
-) -> Command[Literal["read_trainings", "create_plan", "__end__"]]:
+) -> Command[Literal["create_plan", "__end__"]]:
     """Diagnoses the stored training against the user's last accepted plan.
 
-    One LLM call per visit; the conversation is kept in `assessment_messages`.
     - No accepted plan yet -> stored only, END.
-    - The first call sees the RECENT_TRAININGS newest trainings. A read_older_trainings
-      call -> read_trainings, which comes back here; after MAX_HISTORY_READS reads the
-      tool is withdrawn, so the LLM has to submit.
+    - A LangChain agent makes the diagnosis. It sees the RECENT_TRAININGS newest trainings
+      and may call `read_older_trainings` (several times, also in parallel) before it
+      answers with a `SubmitDiagnosis`. The agent runs the tool calls itself.
     - The diagnosis is saved on the training. From REPLAN_MIN_SEVERITY up it is also
       saved as feedback -> create_plan; otherwise -> END.
     The thread's plan is not used, since it may be an unreviewed draft.
@@ -242,49 +232,34 @@ def assess_training(
         )
     plan = history["accepted_plans"][-1]
 
-    messages = state.get("assessment_messages") or []
-    new_messages: list[AnyMessage] = []
-    if not messages:
-        training = get_training(store, user_id, training_id)
-        recent = recent_trainings(store, user_id, RECENT_TRAININGS, exclude_id=training_id)
-        new_messages = [
-            SystemMessage(ASSESS_SYSTEM_PROMPT),
-            HumanMessage(_build_assess_prompt(history["user_facts"], plan, training, recent)),
-        ]
-
-    reads = sum(isinstance(message, ToolMessage) for message in messages)
-    tools: list[Any] = [SubmitDiagnosis]
-    if reads < MAX_HISTORY_READS:
-        tools.append(read_older_trainings)
-    response: AIMessage = (
-        ChatGoogleGenerativeAI(model=MODEL_NAME)
-        .bind_tools(tools, tool_choice="any")
-        .invoke([*messages, *new_messages])
+    training = get_training(store, user_id, training_id)
+    recent = recent_trainings(store, user_id, RECENT_TRAININGS, exclude_id=training_id)
+    agent = create_agent(
+        ChatGoogleGenerativeAI(model=MODEL_NAME),
+        tools=[_older_trainings_tool(store, user_id, training_id)],
+        system_prompt=ASSESS_SYSTEM_PROMPT,
+        response_format=ToolStrategy(SubmitDiagnosis),
     )
-    new_messages.append(response)
-    if not response.tool_calls:
-        raise RuntimeError("assess_training: the LLM made no tool call")
-    submitted = next(
-        (call for call in response.tool_calls if call["name"] == SubmitDiagnosis.__name__),
-        None,
+    result = agent.invoke(
+        {
+            "messages": [
+                (
+                    "human",
+                    _build_assess_prompt(history["user_facts"], plan, training, recent),
+                )
+            ]
+        }
     )
-    if submitted is None:
-        return Command(
-            update={
-                "assessment_messages": new_messages,
-                "log": [f"assess_training: reading older trainings ({reads + 1} so far)"],
-            },
-            goto="read_trainings",
-        )
+    output: SubmitDiagnosis = result["structured_response"]
+    reads = sum(message.type == "tool" for message in result["messages"]) - 1
 
-    output = SubmitDiagnosis(**submitted["args"])
     diagnosis = TrainingDiagnosis(
         severity=output.severity, reason=output.reason, plan_version=plan["version"]
     )
     save_diagnosis(store, user_id, training_id, diagnosis)
     log = (
         f"assess_training: {output.severity} deviation from plan v{plan['version']} "
-        f"after {reads} extra reads: {output.reason}"
+        f"after {reads} reads: {output.reason}"
     )
 
     if _SEVERITY_RANK[output.severity] < _SEVERITY_RANK[REPLAN_MIN_SEVERITY]:

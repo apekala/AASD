@@ -16,8 +16,7 @@ Topology (generated, see [Graph drawing](#graph-drawing)): ![graph](../out/graph
 | Planner | `create_plan` | Writes the plan and decides what is missing. Asks a pending follow-up poll first. | yes | user facts, knowledge, feedback, previous plan | none | plan, research requests, user gaps |
 | Researcher | `search_web` | Researches the planner's requests and saves sources as knowledge. | yes | research requests + user facts | Gemini built-in Google Search | free-text summary; sources are taken from grounding metadata |
 | Training analyst | `register_training` | Turns any raw text (free text, JSON, CSV) into a stored training record. | yes | raw report + receive time | none | date, activity, summary, metrics |
-| Training analyst | `assess_training` | Diagnoses the training against the last accepted plan (severity `none`…`major`). One LLM call per visit; the conversation is kept in the state field `assessment_messages`. | yes | user facts, accepted plan, new training, `RECENT_TRAININGS` newest trainings with earlier diagnoses | `read_older_trainings(before, count)`, at most `MAX_HISTORY_READS` calls, then it is withdrawn | a `read_older_trainings` call, or severity + reason given by calling `SubmitDiagnosis` |
-| Training analyst | `read_trainings` | LangGraph `ToolNode` that runs the assessor's `read_older_trainings` calls (trainings performed before a given date, newest first) and returns the results to `assess_training`. | no | – | – | – |
+| Training analyst | `assess_training` | Diagnoses the training against the last accepted plan (severity `none`…`major`). Runs a LangChain agent (`create_agent`) inside the node: the agent calls `read_older_trainings` as often as it wants (also several at once) and ends by calling `SubmitDiagnosis`. | yes | user facts, accepted plan, new training, `RECENT_TRAININGS` newest trainings with earlier diagnoses | `read_older_trainings(before, count)` | `read_older_trainings` calls, then severity + reason given by calling `SubmitDiagnosis` |
 
 "Structured output" means the LLM must answer in a fixed schema; it is not a tool the agent chooses to use.
 
@@ -45,7 +44,7 @@ The node always continues to the same next node.
 | From | To |
 |---|---|
 | `ask_initial_poll`, `apply_user_update`, `ask_followup_poll`, `search_web` | `create_plan` |
-| `register_training`, `read_trainings` | `assess_training` |
+| `register_training` | `assess_training` |
 
 ### 3. `Command(goto=...)`: the node decides
 
@@ -59,11 +58,10 @@ The node returns a state update together with its next node.
 | `create_plan` | END | user accepted a draft in the follow-up poll |
 | `ask_plan_review` | END | plan accepted |
 | `ask_plan_review` | `create_plan` | plan rejected (reason becomes feedback) |
-| `assess_training` | `read_trainings` | the LLM asked for older trainings |
 | `assess_training` | `create_plan` | severity ≥ `REPLAN_MIN_SEVERITY` (saved as feedback) |
 | `assess_training` | END | lower severity, or no accepted plan yet |
 
-Loop bounds: after `MAX_GAP_ROUNDS` research/question rounds the planner is forced to return a final plan; after `MAX_HISTORY_READS` reads the assessor must submit its diagnosis.
+Loop bound: after `MAX_GAP_ROUNDS` research/question rounds the planner is forced to return a final plan. The assessor's tool use is inside its node, not in the graph.
 
 ## Graph drawing
 

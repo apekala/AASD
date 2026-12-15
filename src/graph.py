@@ -7,7 +7,7 @@ from src.nodes.coordinator import apply_user_update, route_run
 from src.nodes.interviewer import ask_followup_poll, ask_initial_poll, ask_plan_review
 from src.nodes.planner import create_plan
 from src.nodes.researcher import search_web
-from src.nodes.training import assess_training, read_trainings, register_training
+from src.nodes.training import assess_training, register_training
 from src.state import AppState
 
 
@@ -18,7 +18,6 @@ def build_graph() -> CompiledStateGraph:
         first_run          -> ask_initial_poll  -> create_plan
         follow_up          -> apply_user_update -> create_plan
         register_training  -> register_training -> assess_training -> END | create_plan
-        assess_training    -> read_trainings (returns to assess_training) | END | create_plan
         create_plan        -> search_web | ask_followup_poll (both return to create_plan)
                               | ask_plan_review | END (draft accepted)
         ask_plan_review    -> END (accepted) | create_plan (rejected)
@@ -36,13 +35,10 @@ def build_graph() -> CompiledStateGraph:
     builder.add_node("search_web", search_web)
     builder.add_node("register_training", register_training)
     builder.add_node("assess_training", assess_training)
-    builder.add_node("read_trainings", read_trainings)
-
     builder.add_conditional_edges(START, route_run)
     builder.add_edge("ask_initial_poll", "create_plan")
     builder.add_edge("apply_user_update", "create_plan")
     builder.add_edge("ask_followup_poll", "create_plan")
     builder.add_edge("search_web", "create_plan")
     builder.add_edge("register_training", "assess_training")
-    builder.add_edge("read_trainings", "assess_training")
     return builder.compile(checkpointer=InMemorySaver(), store=InMemoryStore())

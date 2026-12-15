@@ -1,9 +1,6 @@
 from operator import add
 from typing import Annotated, Literal, NotRequired, TypedDict
 
-from langchain_core.messages import AnyMessage
-from langgraph.graph.message import add_messages
-
 RunType = Literal["first_run", "follow_up", "automation_update", "register_training"]
 QuestionKind = Literal["fact", "verdict"]
 Severity = Literal["none", "minor", "moderate", "major"]
@@ -69,8 +66,6 @@ class AppState(TypedDict, total=False):
     training_source: str
     training_received_at: str
     training_id: str | None  # the training just stored, read by assess_training
-    # Conversation of assess_training with its read_trainings tool node; cleared per training.
-    assessment_messages: Annotated[list[AnyMessage], add_messages]
     plan: Plan | None  # the plan of this thread; None before the first plan
     plan_accepted: bool | None  # None = not reviewed yet
     information_gaps: list[InformationGap]  # latest planner output, read by ask_followup_poll

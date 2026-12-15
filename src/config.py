@@ -17,9 +17,5 @@ MAX_GAP_ROUNDS = 3
 # Number of most recent trainings the training assessor sees by default.
 RECENT_TRAININGS = 10
 
-# Number of times the assessor may ask for older trainings; each read adds at most
-# RECENT_TRAININGS of them.
-MAX_HISTORY_READS = 2
-
 # Lowest diagnosis severity that makes the system plan again.
 REPLAN_MIN_SEVERITY: Severity = "moderate"
