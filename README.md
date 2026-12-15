@@ -24,6 +24,10 @@ Get the key from [Google AI Studio](https://aistudio.google.com/apikey).
 uv run --env-file .env aasd
 ```
 
+## Register a training
+
+After the first plan, choose "Register a training" in the CLI and type a description or paste data from any app (JSON, CSV, free text; everything is treated as text). The system stores it with a short summary and metrics, diagnoses it against the accepted plan and your recent trainings, and plans again when the deviation is moderate or major (`REPLAN_MIN_SEVERITY` in `src/config.py`). Integrations can start the same run with `register_training_input(raw, source)` from `src/runs.py`.
+
 ## Visualize the graph
 
 ```bash

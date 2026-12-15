@@ -3,37 +3,43 @@ from langgraph.graph import START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.memory import InMemoryStore
 
-from src.nodes.coordinator import orchestrate
+from src.nodes.coordinator import apply_user_update, route_run
 from src.nodes.interviewer import ask_followup_poll, ask_initial_poll, ask_plan_review
 from src.nodes.planner import create_plan
 from src.nodes.researcher import search_web
+from src.nodes.training import assess_training, register_training
 from src.state import AppState
 
 
 def build_graph() -> CompiledStateGraph:
-    """Hub-and-spoke graph around `orchestrate`.
+    """Builds the graph. `route_run` picks the entry node; after that each node routes itself.
 
-    `orchestrate` and `create_plan` pick their next node with `Command(goto=...)`.
-    `ask_initial_poll` and `ask_plan_review` interrupt for user input and continue to
-    `orchestrate`. `ask_followup_poll` only prepares its questions and continues to
-    `create_plan`, which asks them; `search_web` also continues to `create_plan`.
+    Flow:
+        first_run          -> ask_initial_poll  -> create_plan
+        follow_up          -> apply_user_update -> create_plan
+        register_training  -> register_training -> assess_training -> END | create_plan
+        create_plan        -> search_web | ask_followup_poll (both return to create_plan)
+                              | ask_plan_review | END (draft accepted)
+        ask_plan_review    -> END (accepted) | create_plan (rejected)
 
-    The checkpointer holds per-thread state and is required for `interrupt()` (waiting
-    for user input). The store holds what is known about a user across threads, keyed by `user_id`;
-    nodes read and write it directly.
-    Both are in memory, so they last for the lifetime of the process.
+    Single-exit nodes use the fixed edges below; the others return `Command(goto=...)`.
+    The checkpointer keeps each thread's state and is required for `interrupt()`. The
+    store keeps each user's history across threads. Both live in memory only.
     """
     builder = StateGraph(AppState)
-    builder.add_node("orchestrate", orchestrate)
     builder.add_node("ask_initial_poll", ask_initial_poll)
+    builder.add_node("apply_user_update", apply_user_update)
     builder.add_node("ask_followup_poll", ask_followup_poll)
     builder.add_node("ask_plan_review", ask_plan_review)
     builder.add_node("create_plan", create_plan)
     builder.add_node("search_web", search_web)
+    builder.add_node("register_training", register_training)
+    builder.add_node("assess_training", assess_training)
 
-    builder.add_edge(START, "orchestrate")
-    builder.add_edge("ask_initial_poll", "orchestrate")
-    builder.add_edge("ask_plan_review", "orchestrate")
+    builder.add_conditional_edges(START, route_run)
+    builder.add_edge("ask_initial_poll", "create_plan")
+    builder.add_edge("apply_user_update", "create_plan")
     builder.add_edge("ask_followup_poll", "create_plan")
     builder.add_edge("search_web", "create_plan")
+    builder.add_edge("register_training", "assess_training")
     return builder.compile(checkpointer=InMemorySaver(), store=InMemoryStore())

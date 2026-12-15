@@ -5,12 +5,13 @@ the graph continues from that node. It must run before any LLM call or other sid
 effect in the calling node, because the node re-runs from the top on resume.
 """
 
-from typing import Any, assert_never
+from typing import Any, Literal, assert_never
 
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.runnables import RunnableConfig
+from langgraph.graph import END
 from langgraph.store.base import BaseStore
-from langgraph.types import interrupt
+from langgraph.types import Command, interrupt
 from pydantic import BaseModel, Field
 
 from src.config import MODEL_NAME
@@ -21,7 +22,7 @@ from src.history import (
     save_feedback,
     user_id_from,
 )
-from src.state import AppState, Interaction, Question, reason_key
+from src.state import AppState, Interaction, Question, planning_round_reset, reason_key
 
 FOLLOWUP_QUESTIONS_PROMPT = (
     "You are the interviewer of a training assistant. The planner is missing the "
@@ -91,11 +92,14 @@ def _followup_llm() -> Any:
 
 
 def ask_initial_poll(state: AppState, config: RunnableConfig, store: BaseStore) -> AppState:
-    """Asks the preset poll that gets to know a new user."""
+    """Asks the preset poll and starts a planning round (-> create_plan)."""
     interaction: Interaction = {"plan": None, "questions": list(_INITIAL_POLL)}
     update = ask_user(interaction, config, store)
-    update["log"] = ["ask_initial_poll: asked the initial poll", *update["log"]]
-    return update
+    return {
+        **update,
+        **planning_round_reset(),
+        "log": ["ask_initial_poll: asked the initial poll", *update["log"]],
+    }
 
 
 def ask_followup_poll(
@@ -149,8 +153,13 @@ def ask_followup_poll(
     }
 
 
-def ask_plan_review(state: AppState, config: RunnableConfig, store: BaseStore) -> AppState:
-    """Shows the ready plan with a verdict question. Rejecting it requires a reason."""
+def ask_plan_review(
+    state: AppState, config: RunnableConfig, store: BaseStore
+) -> Command[Literal["create_plan", "__end__"]]:
+    """Shows the ready plan with a verdict question. Rejecting it requires a reason.
+
+    Accepted -> END. Rejected -> `create_plan`, which reads the reason as feedback.
+    """
     plan = state.get("plan")
     if plan is None:
         raise ValueError("ask_plan_review: no plan in state")
@@ -167,21 +176,24 @@ def ask_plan_review(state: AppState, config: RunnableConfig, store: BaseStore) -
         ],
     }
     update = ask_user(interaction, config, store)
-    update["log"] = [f"ask_plan_review: asked to review plan v{plan['version']}", *update["log"]]
-    return update
+    goto: Literal["create_plan", "__end__"] = END if update.get("plan_accepted") else "create_plan"
+    update["log"] = [
+        f"ask_plan_review: asked to review plan v{plan['version']}",
+        *update["log"],
+        f"ask_plan_review: -> {goto}",
+    ]
+    return Command(update=update, goto=goto)
 
 
 def ask_user(interaction: Interaction, config: RunnableConfig, store: BaseStore) -> AppState:
-    """The only interrupt in the graph: shows the interaction and stores the answers.
+    """Shows the interaction, waits for answers (the graph's only interrupt) and saves them.
 
-    Returns the state update for the calling node to merge into its own.
-
-    Resumes with {question_id: answer}. Answers are mapped by question kind:
-    fact -> saved as a user fact, verdict -> plan_accepted.
-    If the chosen option is listed in the question's `reason_for`, the answers must
-    also hold the reason under `reason_key(question_id)`; it is saved as feedback.
-    Facts, feedback and accepted plans go to the user's history in the store.
-    Unless the plan was accepted, planning is needed again afterwards.
+    Resumes with {question_id: answer}:
+    - fact question    -> saved as a user fact
+    - verdict question -> plan_accepted; an accepted plan is saved to history
+    - an option listed in `reason_for` -> its reason, sent under `reason_key(question_id)`,
+      is saved as feedback
+    Returns a state update for the calling node, which decides where to go next.
     """
     answers: dict[str, str] = interrupt(interaction)
 
@@ -216,7 +228,6 @@ def ask_user(interaction: Interaction, config: RunnableConfig, store: BaseStore)
     update: AppState = {
         "pending_interaction": None,
         "information_gaps": [],
-        "needs_planning": not plan_accepted,
         "log": [
             f"ask_user: got {len(facts)} facts, {len(feedback)} feedback items, "
             f"verdict={plan_accepted}"

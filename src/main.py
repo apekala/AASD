@@ -8,7 +8,7 @@ from langgraph.types import Command
 
 from src.config import DEFAULT_USER_ID
 from src.graph import build_graph
-from src.runs import first_run_input, follow_up_input
+from src.runs import first_run_input, follow_up_input, register_training_input
 from src.state import AppState, Interaction, Plan, Question, reason_key
 
 
@@ -78,6 +78,17 @@ def run(graph: CompiledStateGraph, config: Any, graph_input: AppState) -> None:
         next_input = Command(resume=answers)
 
 
+def read_multiline(prompt: str) -> str:
+    """Reads lines until an empty one, so JSON or CSV pasted from an app stays intact."""
+    print(f"{prompt} (finish with an empty line)")
+    lines: list[str] = []
+    while True:
+        line = input("> ")
+        if not line.strip():
+            return "\n".join(lines).strip()
+        lines.append(line)
+
+
 def main() -> None:
     graph = build_graph()
     # One thread for the whole session, so follow-up runs see everything learned so far.
@@ -85,12 +96,22 @@ def main() -> None:
 
     run(graph, config, first_run_input())
     while True:
-        update = input(
-            "\nAnything changed in your goals or constraints? (empty line to quit) > "
+        choice = input(
+            "\nWhat next?\n  1. Tell me about a change in my goals or constraints\n"
+            "  2. Register a training\n(empty line to quit) > "
         ).strip()
-        if not update:
+        if not choice:
             break
-        run(graph, config, follow_up_input(update))
+        if choice == "1":
+            update = input("\nWhat changed? > ").strip()
+            if update:
+                run(graph, config, follow_up_input(update))
+        elif choice == "2":
+            training = read_multiline("\nDescribe the training, or paste data from an app.")
+            if training:
+                run(graph, config, register_training_input(training))
+        else:
+            print("Please choose 1 or 2.")
 
     print("\nDone.")
 

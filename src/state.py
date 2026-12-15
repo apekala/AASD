@@ -1,8 +1,11 @@
 from operator import add
 from typing import Annotated, Literal, NotRequired, TypedDict
 
-RunType = Literal["first_run", "follow_up", "automation_update"]
+RunType = Literal["first_run", "follow_up", "automation_update", "register_training"]
 QuestionKind = Literal["fact", "verdict"]
+Severity = Literal["none", "minor", "moderate", "major"]
+# Least to most severe; "none" means the training matches the plan.
+SEVERITY_ORDER: tuple[Severity, ...] = ("none", "minor", "moderate", "major")
 
 
 def reason_key(question_id: str) -> str:
@@ -56,14 +59,28 @@ class AppState(TypedDict, total=False):
     """
 
     run_type: RunType
-    # Set by a follow_up run input; `orchestrate` saves it as feedback and clears it.
+    # Set by a follow_up run input; `apply_user_update` saves it as feedback and clears it.
     user_update: str | None
+    # Set by a register_training run input; `register_training` stores it and clears it.
+    training_input: str | None
+    training_source: str
+    training_received_at: str
+    training_id: str | None  # the training just stored, read by assess_training
     plan: Plan | None  # the plan of this thread; None before the first plan
     plan_accepted: bool | None  # None = not reviewed yet
     information_gaps: list[InformationGap]  # latest planner output, read by ask_followup_poll
     research_requests: list[str]  # latest planner output, read by search_web
     pending_interaction: Interaction | None  # follow-up poll, asked by create_plan
-    needs_planning: bool  # set by orchestrate and ask_user, cleared by create_plan
     gap_rounds: int  # incremented whenever the planner asks for research or user info
     # Human-readable trace of what each node did.
     log: Annotated[list[str], add]
+
+
+def planning_round_reset() -> AppState:
+    """State update that starts a fresh planning round; history and the thread's plan stay."""
+    return {
+        "plan_accepted": None,
+        "gap_rounds": 0,
+        "information_gaps": [],
+        "research_requests": [],
+    }

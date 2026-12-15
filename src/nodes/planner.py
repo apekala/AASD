@@ -2,6 +2,7 @@ from typing import Any, Literal
 
 from langchain_core.runnables import RunnableConfig
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.graph import END
 from langgraph.store.base import BaseStore
 from langgraph.types import Command
 from pydantic import BaseModel, Field
@@ -107,22 +108,22 @@ def _build_prompt(history: History, previous: Plan | None, final_round: bool) ->
 
 def create_plan(
     state: AppState, config: RunnableConfig, store: BaseStore
-) -> Command[Literal["search_web", "ask_followup_poll", "orchestrate"]]:
-    """Builds a plan and/or asks for more information, then routes itself.
+) -> Command[Literal["search_web", "ask_followup_poll", "ask_plan_review", "__end__"]]:
+    """Builds a plan or asks for what is missing, then routes itself.
 
-    research requests -> search_web, missing user info -> ask_followup_poll,
-    ready plan -> orchestrate. Once MAX_GAP_ROUNDS is reached the planner must deliver a
-    final plan and any requests or gaps are dropped, which bounds the loops.
-    A pending follow-up poll is asked first; if the user accepts the draft there, it
-    hands over to orchestrate instead of planning again.
+    - research requests -> search_web
+    - missing user info -> ask_followup_poll
+    - ready plan        -> ask_plan_review
+    A pending follow-up poll is asked first; accepting the draft there ends the run.
+    After MAX_GAP_ROUNDS the planner must return a final plan, which bounds the loops.
     """
     asked: AppState = {}
     interaction = state.get("pending_interaction")
     if interaction is not None:
         asked = ask_user(interaction, config, store)
         if asked.get("plan_accepted"):
-            asked["log"] = [*asked["log"], "create_plan: draft accepted -> orchestrate"]
-            return Command(update=asked, goto="orchestrate")
+            asked["log"] = [*asked["log"], "create_plan: draft accepted -> END"]
+            return Command(update=asked, goto=END)
 
     gap_rounds = state.get("gap_rounds", 0)
     final_round = gap_rounds >= MAX_GAP_ROUNDS
@@ -148,7 +149,6 @@ def create_plan(
     is_draft = bool(requests or gaps)
     update: AppState = {
         **asked,
-        "needs_planning": False,
         "plan_accepted": None,
         "research_requests": requests,
         "information_gaps": gaps,
@@ -171,11 +171,11 @@ def create_plan(
         log = "create_plan: no plan yet"
 
     if requests:
-        goto: Literal["search_web", "ask_followup_poll", "orchestrate"] = "search_web"
+        goto: Literal["search_web", "ask_followup_poll", "ask_plan_review"] = "search_web"
     elif gaps:
         goto = "ask_followup_poll"
     else:
-        goto = "orchestrate"
+        goto = "ask_plan_review"
     update["log"] = [
         *asked.get("log", []),
         f"{log}, {len(requests)} research requests, {len(gaps)} user gaps -> {goto}",

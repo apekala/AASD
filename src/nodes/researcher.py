@@ -69,10 +69,7 @@ def _sources_from_grounding(grounding: dict[str, Any]) -> list[Source]:
 
 
 def search_web(state: AppState, config: RunnableConfig, store: BaseStore) -> AppState:
-    """Researches the planner's requests on the web and adds the findings to knowledge.
-
-    The findings are also saved to the user's history in the store.
-    """
+    """Researches the planner's requests on the web and saves the findings as knowledge."""
     requests = state.get("research_requests") or []
     if not requests:
         raise ValueError("search_web: no research_requests in state")
