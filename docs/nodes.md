@@ -20,7 +20,7 @@ Topology (generated, see [Graph drawing](#graph-drawing)): ![graph](../out/graph
 
 "Structured output" means the LLM must answer in a fixed schema; it is not a tool the agent chooses to use.
 
-Nodes read and write user history (facts, feedback, knowledge, accepted plans, trainings) in the store (`src/history.py`); the graph state only holds the current run.
+Nodes read and write user history (facts, feedback, accepted plans, trainings) and the knowledge shared by all users in the store (`src/history.py`); the graph state only holds the current run. See [Data](data.md).
 
 ## Routing
 

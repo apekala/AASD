@@ -1,0 +1,15 @@
+---
+description: Keep docs (README.md, docs/*.md) minimal; they onboard a new dev who has the code
+alwaysApply: true
+---
+
+# Concise docs
+
+Write docs for a new developer who has the code. Give just enough to find their way.
+
+- Say what each part is for and where it lives. Do not restate what the code shows.
+- Do not copy schemas, signatures or field lists. Link the code instead.
+- Prefer a table or a Mermaid diagram to prose. One line beats a paragraph.
+- No history, no justification for obvious choices, no examples that repeat the code.
+- Keep only what a reader cannot get quickly from the code: purpose, flow, gotchas, how to run.
+- When code changes, update the doc in the same change and cut text rather than add it.

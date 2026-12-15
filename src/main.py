@@ -5,15 +5,17 @@ it runs the graph inside this process instead.
 """
 
 import argparse
+import getpass
 import uuid
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import Any, NamedTuple
 
 from langgraph.types import Command
 from langgraph_sdk import get_sync_client
 
-from src.config import ASSISTANT_ID, DEFAULT_SERVER_URL, DEFAULT_USER_ID
+from src.config import ASSISTANT_ID, DEFAULT_SERVER_URL
 from src.graph import build_graph
+from src.history import facts_namespace
 from src.runs import first_run_input, follow_up_input, register_training_input
 from src.state import AppState, Interaction, Plan, Question, reason_key
 
@@ -74,9 +76,16 @@ INTERRUPT = "__interrupt__"
 Streamer = Callable[[AppState | None, dict[str, str] | None], Iterator[tuple[str, Any]]]
 
 
-def local_streamer(config: dict[str, Any]) -> Streamer:
+class Backend(NamedTuple):
+    stream: Streamer
+    # True when the store already holds facts about the user: they finished the setup before.
+    knows_user: Callable[[], bool]
+
+
+def local_backend(config: dict[str, Any]) -> Backend:
     """Runs the graph in this process."""
     graph = build_graph()
+    namespace = facts_namespace(config["configurable"]["user_id"])
 
     def stream(graph_input: AppState | None, answers: dict[str, str] | None) -> Iterator[tuple[str, Any]]:
         next_input: Any = Command(resume=answers) if answers is not None else graph_input
@@ -87,13 +96,18 @@ def local_streamer(config: dict[str, Any]) -> Streamer:
                 else:
                     yield node, update
 
-    return stream
+    def knows_user() -> bool:
+        assert graph.store is not None
+        return bool(graph.store.search(namespace, limit=1))
+
+    return Backend(stream, knows_user)
 
 
-def server_streamer(url: str, config: dict[str, Any]) -> Streamer:
+def server_backend(url: str, config: dict[str, Any]) -> Backend:
     """Runs the graph on a LangGraph server (`langgraph dev`), one server thread per session."""
     client = get_sync_client(url=url)
     thread_id = client.threads.create()["thread_id"]
+    namespace = facts_namespace(config["configurable"]["user_id"])
 
     def stream(graph_input: AppState | None, answers: dict[str, str] | None) -> Iterator[tuple[str, Any]]:
         parts = client.runs.stream(
@@ -115,7 +129,10 @@ def server_streamer(url: str, config: dict[str, Any]) -> Streamer:
                 else:
                     yield node, update
 
-    return stream
+    def knows_user() -> bool:
+        return bool(client.store.search_items(namespace, limit=1)["items"])
+
+    return Backend(stream, knows_user)
 
 
 def run(stream: Streamer, graph_input: AppState) -> None:
@@ -150,17 +167,33 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Training assistant CLI.")
     parser.add_argument("--server", default=DEFAULT_SERVER_URL, help="LangGraph server URL (`langgraph dev`)")
     parser.add_argument("--local", action="store_true", help="run the graph in this process, without a server")
+    parser.add_argument(
+        "--user",
+        default=None,
+        metavar="NAME",
+        help="log in as this user; default: the system username",
+    )
     args = parser.parse_args()
 
+    user_id = getpass.getuser() if args.user is None else args.user.strip()
+    if not user_id:
+        parser.error("--user must not be empty")
+    print(f"Logged in as {user_id}")
+
     # One thread for the whole session, so follow-up runs see everything learned so far.
-    config: dict[str, Any] = {"configurable": {"thread_id": str(uuid.uuid4()), "user_id": DEFAULT_USER_ID}}
+    config: dict[str, Any] = {"configurable": {"thread_id": str(uuid.uuid4()), "user_id": user_id}}
     if args.local:
-        stream = local_streamer(config)
+        backend = local_backend(config)
     else:
         print(f"Connecting to {args.server}")
-        stream = server_streamer(args.server, config)
+        backend = server_backend(args.server, config)
+    stream = backend.stream
 
-    run(stream, first_run_input())
+    # A returning user skips the setup poll and goes straight to the menu.
+    if backend.knows_user():
+        print("Welcome back.")
+    else:
+        run(stream, first_run_input())
     while True:
         choice = input(
             "\nWhat next?\n  1. Tell me about a change in my goals or constraints\n"

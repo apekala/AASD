@@ -3,10 +3,6 @@ from src.state import Severity
 # Shared by every LLM-backed node. The API key is read from GOOGLE_API_KEY.
 MODEL_NAME = "gemini-3.8-flash"
 
-# Identifies the user in the history store (config["configurable"]["user_id"]).
-# TEMPORARY: a client that omits it shares this one user until real identification exists.
-DEFAULT_USER_ID = "default-user"
-
 # Maximum number of web sources kept from one search_web call.
 MAX_WEB_SOURCES = 6
 
