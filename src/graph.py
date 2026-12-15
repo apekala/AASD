@@ -11,8 +11,8 @@ from src.nodes.training import assess_training, register_training
 from src.state import AppState
 
 
-def build_graph() -> CompiledStateGraph:
-    """Builds the graph. `route_run` picks the entry node; after that each node routes itself.
+def _builder() -> StateGraph:
+    """Wires the nodes. `route_run` picks the entry node; after that each node routes itself.
 
     Flow:
         first_run          -> ask_initial_poll  -> create_plan
@@ -23,8 +23,6 @@ def build_graph() -> CompiledStateGraph:
         ask_plan_review    -> END (accepted) | create_plan (rejected)
 
     Single-exit nodes use the fixed edges below; the others return `Command(goto=...)`.
-    The checkpointer keeps each thread's state and is required for `interrupt()`. The
-    store keeps each user's history across threads. Both live in memory only.
     """
     builder = StateGraph(AppState)
     builder.add_node("ask_initial_poll", ask_initial_poll)
@@ -41,4 +39,18 @@ def build_graph() -> CompiledStateGraph:
     builder.add_edge("ask_followup_poll", "create_plan")
     builder.add_edge("search_web", "create_plan")
     builder.add_edge("register_training", "assess_training")
-    return builder.compile(checkpointer=InMemorySaver(), store=InMemoryStore())
+    return builder
+
+
+def build_graph() -> CompiledStateGraph:
+    """Graph for the CLI. The checkpointer is required for `interrupt()`.
+
+    The checkpointer keeps each thread's state. The store keeps each user's history
+    across threads. Both live in memory only, in this process.
+    """
+    return _builder().compile(checkpointer=InMemorySaver(), store=InMemoryStore())
+
+
+# LangGraph API (`langgraph dev`) rejects a graph that brings its own checkpointer
+# or store. The server attaches both. `langgraph.json` points at this object.
+graph = _builder().compile()

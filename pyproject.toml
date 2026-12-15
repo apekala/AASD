@@ -8,6 +8,8 @@ dependencies = [
     "langchain>=1.5",
     "langchain-google-genai>=4.5",
     "grandalf>=0.8",
+    "langgraph-cli[inmem]>=0.5.1",
+    "langgraph-sdk>=0.4",
 ]
 
 [project.scripts]

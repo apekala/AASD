@@ -4,7 +4,7 @@ from src.state import Severity
 MODEL_NAME = "gemini-3.8-flash"
 
 # Identifies the user in the history store (config["configurable"]["user_id"]).
-# TEMPORARY: the CLI serves a single fixed user until real identification exists.
+# TEMPORARY: a client that omits it shares this one user until real identification exists.
 DEFAULT_USER_ID = "default-user"
 
 # Maximum number of web sources kept from one search_web call.
@@ -19,3 +19,7 @@ RECENT_TRAININGS = 10
 
 # Lowest diagnosis severity that makes the system plan again.
 REPLAN_MIN_SEVERITY: Severity = "moderate"
+
+# Where the CLI finds a `langgraph dev` server, and the graph's name in langgraph.json.
+DEFAULT_SERVER_URL = "http://127.0.0.1:2024"
+ASSISTANT_ID = "aasd"

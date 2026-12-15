@@ -1,0 +1,11 @@
+{
+  "$schema": "https://langgra.ph/schema.json",
+  "python_version": "3.12",
+  "graphs": {
+    "aasd": "./src/graph.py:graph"
+  },
+  "env": "./.env",
+  "source": {
+    "kind": "uv"
+  }
+}

@@ -15,18 +15,32 @@ Requires [uv](https://docs.astral.sh/uv/).
 uv sync
 ```
 
-Create a `.env` file in the repo root:
+Copy `.env.example` to `.env` in the repo root and set `GOOGLE_API_KEY`. Get the key from [Google AI Studio](https://aistudio.google.com/apikey).
 
-```
-GOOGLE_API_KEY=
-```
+## Start the LangGraph server
 
-Get the key from [Google AI Studio](https://aistudio.google.com/apikey).
-
-## Run
+Serves the same graph over HTTP so the CLI and [LangSmith Studio](https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024) can drive it.
 
 ```bash
-uv run --env-file .env aasd
+uv run langgraph dev
+```
+
+Keep it running; the CLI below connects to it.
+
+- API: http://127.0.0.1:2024
+- API docs: http://127.0.0.1:2024/docs
+- Studio: https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024
+
+The server reads `.env`. `LANGSMITH_TRACING=false` keeps a local test off LangSmith. A run that does not send `user_id` uses `default-user`. In Studio, start a run with input `{"run_type": "first_run"}`. When the graph pauses, resume with the same `{question_id: answer}` map the CLI sends.
+
+## Run the CLI
+
+With the server running, open a second terminal:
+
+```bash
+uv run aasd                                    # connects to http://127.0.0.1:2024
+uv run aasd --server http://host:port          # another server
+uv run --env-file .env aasd --local            # no server: runs the graph in this process
 ```
 
 ## Register a training
