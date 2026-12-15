@@ -2,6 +2,11 @@
 
 Multi-agent training assistant (LangGraph prototype).
 
+## Docs
+
+- [Nodes](docs/nodes.md): agents, nodes, LLM calls, routing
+- [User interaction](docs/ui.md): how users interact with the system
+
 ## Setup
 
 Requires [uv](https://docs.astral.sh/uv/).
@@ -26,7 +31,7 @@ uv run --env-file .env aasd
 
 ## Register a training
 
-After the first plan, choose "Register a training" in the CLI and type a description or paste data from any app (JSON, CSV, free text; everything is treated as text). The system stores it with a short summary and metrics, diagnoses it against the accepted plan and your recent trainings, and plans again when the deviation is moderate or major (`REPLAN_MIN_SEVERITY` in `src/config.py`). Integrations can start the same run with `register_training_input(raw, source)` from `src/runs.py`.
+After the first plan, choose "Register a training" in the CLI and type a description or paste data from any app. See [User interaction](docs/ui.md#registering-a-training) for what happens next and how other apps can send trainings.
 
 ## Visualize the graph
 
