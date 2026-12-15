@@ -2,7 +2,8 @@
 
 Thread state (the checkpointer) holds the working data of one conversation. The
 store holds what the system knows about a user between runs, keyed by `user_id`
-(taken from `config["configurable"]["user_id"]`, separate from `thread_id`).
+(from `config["configurable"]["user_id"]`, or `DEFAULT_USER_ID` when a client omits it;
+separate from `thread_id`).
 Nodes receive the store through a `store: BaseStore` parameter.
 """
 
@@ -12,6 +13,7 @@ from typing import TypedDict
 from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 
+from src.config import DEFAULT_USER_ID
 from src.state import Plan, Source
 from src.training_models import TrainingDiagnosis, TrainingRecord
 
@@ -49,6 +51,11 @@ def add_unique_by_url(left: list[Source], right: list[Source]) -> list[Source]:
 
 
 def user_id_from(config: RunnableConfig) -> str:
+    """User id from the run config.
+
+    Clients that omit it (Studio, a raw HTTP call) share `DEFAULT_USER_ID` until
+    real identification exists. The CLI still sends that same id explicitly.
+    """
     user_id = config.get("configurable", {}).get("user_id")
     if not user_id:
         raise ValueError('config["configurable"]["user_id"] is required to use the history store')

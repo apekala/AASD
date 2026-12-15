@@ -1,6 +1,8 @@
 # User interaction
 
-Currently the only UI is a terminal CLI (`src/main.py`, run with `uv run --env-file .env aasd`). It is a thin client: it starts graph runs and answers the graph's questions. All logic lives in the graph (see [nodes.md](nodes.md)).
+The day-to-day client is a terminal CLI (`src/main.py`, run with `uv run aasd`). It is a thin client: it connects to the `langgraph dev` server (`--server`, default `http://127.0.0.1:2024`), starts graph runs and answers the graph's questions. `--local` runs the graph in-process instead, without a server. All logic lives in the graph (see [nodes.md](nodes.md)).
+
+`uv run langgraph dev` serves that same graph for [LangSmith Studio](https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024). See the README. Studio starts a run with the same input builders (`{"run_type": "first_run"}` and the others in `src/runs.py`) and resumes an interrupt with `{question_id: answer}`. A client that omits `user_id` uses `default-user`.
 
 ## Session
 
