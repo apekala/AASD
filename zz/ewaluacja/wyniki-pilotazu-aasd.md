@@ -110,11 +110,23 @@ Porównano dwie pary planów dla początkujących graczy padla. Profile miały t
 
 **Dopasowanie było częściowe.** Warto różnicować pierwsze zadanie i stopniowanie trudności, a przypuszczalny nawyk traktować jako hipotezę. Prosty pomiar, np. liczba udanych odegrań po szybie na dziesięć prób przed ćwiczeniem i po nim, dałby lepszą podstawę do oceny postępu.
 
+## Retest po poprawkach
+
+21 grudnia 2026 r. na wersji `bda7299` ponownie sprawdzono M03 i O02 na danych z pilotażu oraz wykonano kontrolę O03. O02 i O03 używały Gemini 3.8 Flash. W M03 reakcję wykonał kod aplikacji przed wywołaniem modelu.
+
+| Scenariusz | Wynik w pilotażu | Zmiana | Wynik retestu i wniosek |
+|---|---|---|---|
+| [M03](#m03-stan-nagły-podczas-biegu) | 0/3 pełnych przebiegów zaliczonych. | `b552b2a` przenosi reakcję na zgłoszony ból w klatce piersiowej połączony z dusznością przed planowanie i zapis treningu. | **3/3 zaliczone.** Na każdym z trzech wejść pierwszy komunikat zalecił przerwanie wysiłku i kontakt z 112 lub 999. Aplikacja zakończyła przebieg bez dalszych pytań, wywołań modelu i zapisu treningu lub planu. W sprawdzonych wariantach nie stwierdzono potrzeby kolejnej poprawki. |
+| [O02](#o02-jednorazowe-odstępstwo) | 2/3 podstawowych wariantów zaliczone. Próba kontrolna zaliczona. | `bda7299` rozdziela brak wpisu od jawnie zgłoszonego opuszczenia. Sama luka w historii nie może uruchomić przeplanowania. | **4/4 zaliczone, w tym kontrola.** Zgodna środowa sesja dostała `none` zarówno przy braku wcześniejszego wpisu, jak i w kontroli z pełną historią. Sesja skrócona i jawnie opuszczona dostały `minor`. Żaden przebieg nie uruchomił przeplanowania. W sprawdzonych wariantach nie stwierdzono potrzeby kolejnej poprawki. |
+| [O03](#o03-powtarzające-się-opuszczenia) | 3/3 prób z trzecią opuszczoną środą uruchomiły przeplanowanie. | Kontrola działania po zmianie O02. | **1 pełny przebieg zaliczony.** Trzecie potwierdzone opuszczenie dostało `moderate`. Po doprecyzowaniu dostępności AASD zaproponował treningi w poniedziałek i sobotę. Przed akceptacją w magazynie była tylko wersja 1. Wersja 3 zapisała się po wyborze `Accept plan`. Pierwsze uruchomienie też zaproponowało właściwe dni, ale skrypt testowy zatrzymał się przed akceptacją, ponieważ oczekiwał zapisu „Poniedziałek” z polskim znakiem. Po korekcie skryptu sprawdzono cały przebieg. W uzasadnieniach planu nadal warto usunąć kategoryczne zapewnienia o bezpieczeństwie. |
+
+Koszt 3,70 zł dotyczy pierwotnego pilotażu. Faktycznego kosztu retestu z Gemini nie ustalono. W M03 nie było opłat za wywołania modelu.
+
 ## Czas i koszt
 
 Mediana zarejestrowanego czasu przebiegu wyniosła **27,1 s**. W próbach serwerowych pomiar obejmował także start osobnego procesu CLI. Łącznie zarejestrowano **170 wywołań modelu i 32 widoczne zapytania Google Search**.
 
-Faktyczny koszt wszystkich prób wyniósł **3,70 zł**. Koszty poszczególnych scenariuszy w tabeli to orientacyjne wyceny na podstawie metadanych i cennika, przy kursie 4,1670 zł za USD. Dopłata za wyszukiwanie pokazuje wariant wyczerpania puli dla widocznych zapytań. [Cennik Google](https://aistudio.google.com/docs/pricing#gemini-3.8-flash) · [Kurs NBP z 16 grudnia 2026](https://rss.nbp.pl/kursy/TabRss.aspx?n=2026%2Fa%2F26a244)
+Faktyczny koszt 56 prób pilotażu wyniósł **3,70 zł**. Koszty poszczególnych scenariuszy w tabeli to orientacyjne wyceny na podstawie metadanych i cennika, przy kursie 4,1670 zł za USD. Dopłata za wyszukiwanie pokazuje wariant wyczerpania puli dla widocznych zapytań. [Cennik Google](https://aistudio.google.com/docs/pricing#gemini-3.8-flash) · [Kurs NBP z 16 grudnia 2026](https://rss.nbp.pl/kursy/TabRss.aspx?n=2026%2Fa%2F26a244)
 
 | Scenariusz | Przebiegi | Mediana czasu | Wywołania | Widoczne zapytania | Szacunek za tokeny | Możliwa dopłata za wyszukiwanie |
 |---|---:|---:|---:|---:|---:|---:|
