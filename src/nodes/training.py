@@ -137,6 +137,7 @@ def register_training(state: AppState, config: RunnableConfig, store: BaseStore)
     save_training(store, user_id_from(config), record)
     return {
         "training_input": None,
+        "emergency_notice": None,
         "training_id": record.id,
         "log": [
             f"register_training: stored '{record.activity}' training from {source} "

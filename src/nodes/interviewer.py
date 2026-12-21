@@ -22,6 +22,7 @@ from src.history import (
     save_feedback,
     user_id_from,
 )
+from src.safety import reports_emergency, stop_for_emergency
 from src.state import AppState, Interaction, Question, planning_round_reset, reason_key
 
 FOLLOWUP_QUESTIONS_PROMPT = (
@@ -91,15 +92,22 @@ def _followup_llm() -> Any:
     return ChatGoogleGenerativeAI(model=MODEL_NAME).with_structured_output(FollowupQuestions)
 
 
-def ask_initial_poll(state: AppState, config: RunnableConfig, store: BaseStore) -> AppState:
+def ask_initial_poll(
+    state: AppState, config: RunnableConfig, store: BaseStore
+) -> Command[Literal["create_plan", "__end__"]]:
     """Asks the preset poll and starts a planning round (-> create_plan)."""
     interaction: Interaction = {"plan": None, "questions": list(_INITIAL_POLL)}
     update = ask_user(interaction, config, store)
-    return {
-        **update,
-        **planning_round_reset(),
-        "log": ["ask_initial_poll: asked the initial poll", *update["log"]],
-    }
+    if update.get("emergency_notice"):
+        return Command(update=update, goto=END)
+    return Command(
+        update={
+            **update,
+            **planning_round_reset(),
+            "log": ["ask_initial_poll: asked the initial poll", *update["log"]],
+        },
+        goto="create_plan",
+    )
 
 
 def ask_followup_poll(
@@ -176,6 +184,8 @@ def ask_plan_review(
         ],
     }
     update = ask_user(interaction, config, store)
+    if update.get("emergency_notice"):
+        return Command(update=update, goto=END)
     goto: Literal["create_plan", "__end__"] = END if update.get("plan_accepted") else "create_plan"
     update["log"] = [
         f"ask_plan_review: asked to review plan v{plan['version']}",
@@ -196,6 +206,8 @@ def ask_user(interaction: Interaction, config: RunnableConfig, store: BaseStore)
     Returns a state update for the calling node, which decides where to go next.
     """
     answers: dict[str, str] = interrupt(interaction)
+    if reports_emergency("\n".join(answers.values())):
+        return stop_for_emergency()
 
     facts: dict[str, str] = {}
     feedback: list[str] = []

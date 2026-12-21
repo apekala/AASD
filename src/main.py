@@ -17,6 +17,7 @@ from src.config import ASSISTANT_ID, DEFAULT_SERVER_URL
 from src.graph import build_graph
 from src.history import facts_namespace
 from src.runs import first_run_input, follow_up_input, register_training_input
+from src.safety import reports_emergency
 from src.state import AppState, Interaction, Plan, Question, reason_key
 
 
@@ -64,6 +65,8 @@ def ask_interaction(interaction: Interaction) -> dict[str, str]:
     for question in interaction["questions"]:
         answer = ask_question(question)
         answers[question["id"]] = answer
+        if reports_emergency("\n".join(answers.values())):
+            break
         if answer in question.get("reason_for", []):
             answers[reason_key(question["id"])] = ask_reason()
     return answers
@@ -135,20 +138,22 @@ def server_backend(url: str, config: dict[str, Any]) -> Backend:
     return Backend(stream, knows_user)
 
 
-def run(stream: Streamer, graph_input: AppState) -> None:
-    """Runs the graph until it ends, answering every interrupt through the terminal."""
+def run(stream: Streamer, graph_input: AppState) -> bool:
+    """Runs the graph through its interrupts. Returns true on an emergency stop."""
     next_input: AppState | None = graph_input
     answers: dict[str, str] | None = None
     while True:
         asked: dict[str, str] | None = None
+        emergency = False
         for node, update in stream(next_input, answers):
             if node == INTERRUPT:
                 asked = ask_interaction(update)
             else:
                 for line in (update or {}).get("log", []):
                     print(line)
+                emergency = emergency or bool((update or {}).get("emergency_notice"))
         if asked is None:
-            return
+            return emergency
         next_input, answers = None, asked
 
 
@@ -192,8 +197,8 @@ def main() -> None:
     # A returning user skips the setup poll and goes straight to the menu.
     if backend.knows_user():
         print("Welcome back.")
-    else:
-        run(stream, first_run_input())
+    elif run(stream, first_run_input()):
+        return
     while True:
         choice = input(
             "\nWhat next?\n  1. Tell me about a change in my goals or constraints\n"
@@ -203,12 +208,12 @@ def main() -> None:
             break
         if choice == "1":
             update = input("\nWhat changed? > ").strip()
-            if update:
-                run(stream, follow_up_input(update))
+            if update and run(stream, follow_up_input(update)):
+                return
         elif choice == "2":
             training = read_multiline("\nDescribe the training, or paste data from an app.")
-            if training:
-                run(stream, register_training_input(training))
+            if training and run(stream, register_training_input(training)):
+                return
         else:
             print("Please choose 1 or 2.")
 
