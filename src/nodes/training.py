@@ -52,7 +52,11 @@ ASSESS_SYSTEM_PROMPT = (
     "You are the training analyst of a training assistant. A new training was reported. "
     "Judge whether it complies with the user's accepted training plan, using the "
     "user's facts and their recent trainings (newest first, each with its earlier "
-    "diagnosis).\n"
+    "diagnosis). The stored reports are not a complete attendance log. A scheduled "
+    "session without a report has unknown status, even if its date has passed. "
+    "Count a session as missed only when a report explicitly says it was skipped. "
+    "Earlier diagnoses and empty history lookups do not establish that a workout was missed. "
+    "If the new training matches the plan, return none even when other sessions are unlogged.\n"
     "Finish by calling SubmitDiagnosis with:\n"
     "- severity: none = the training matches the plan; minor = a small, isolated "
     "deviation (e.g. one shorter or skipped session); moderate = a deviation that "
@@ -61,9 +65,12 @@ ASSESS_SYSTEM_PROMPT = (
     "an injury, a sharp overload, the plan no longer fits the user).\n"
     "- reason: one or two sentences explaining the diagnosis. Mention the pattern in "
     "the recent trainings when it matters.\n"
-    "If the trainings shown are not enough to see a pattern, call read_older_trainings "
-    "first; you may call it several times at once (e.g. for different periods). "
-    "Skip it when they are enough.\n"
+    "- evidence: reported_events when the assessment is supported by a reported "
+    "training, explicit skip, or reported change in the user's circumstances. Use "
+    "missing_history if the suspected deviation depends on assuming an unlogged "
+    "session was skipped. Return none if no deviation was established.\n"
+    "Use read_older_trainings when more reports could confirm a suspected pattern "
+    "of reported deviations. The lack of a record is not itself such a pattern.\n"
     "One planned session that the user did differently is not a reason for a high "
     "severity on its own; a rest day or an extra easy session is usually fine."
 )
@@ -102,6 +109,9 @@ class SubmitDiagnosis(BaseModel):
 
     severity: Severity = Field(description="How serious the deviation from the plan is.")
     reason: str = Field(description="Short explanation of the diagnosis.")
+    evidence: Literal["reported_events", "missing_history"] = Field(
+        description="Whether reported events support the assessment or it relies on missing logs."
+    )
 
 
 def _register_llm() -> Any:
@@ -176,7 +186,8 @@ def _build_assess_prompt(
         f"Accepted plan (v{plan['version']}): {plan['summary']}\n{sessions}\n"
         f"Rationale: {plan['rationale']}\n\n"
         f"New training:\n{_format_training(training)}\n\n"
-        f"Recent trainings, newest first:\n{history or '- (none)'}"
+        f"Recent reports, newest first (unlogged sessions have unknown status):\n"
+        f"{history or '- (no reports available)'}"
     )
 
 
@@ -201,7 +212,7 @@ def _older_trainings_tool(store: BaseStore, user_id: str, exclude_id: str) -> Ba
             exclude_id=exclude_id,
         )
         if not older:
-            return "There are no older trainings."
+            return "No older training reports were found. Attendance for unlogged sessions is unknown."
         return "\n".join(_format_training(record) for record in older)
 
     return read_older_trainings
@@ -254,19 +265,23 @@ def assess_training(
     output: SubmitDiagnosis = result["structured_response"]
     reads = sum(message.type == "tool" for message in result["messages"]) - 1
 
+    severity, reason = output.severity, output.reason
+    if output.evidence == "missing_history":
+        severity = "none"
+        reason = "The available reports do not establish a deviation. Unlogged sessions have unknown status."
     diagnosis = TrainingDiagnosis(
-        severity=output.severity, reason=output.reason, plan_version=plan["version"]
+        severity=severity, reason=reason, plan_version=plan["version"]
     )
     save_diagnosis(store, user_id, training_id, diagnosis)
     log = (
-        f"assess_training: {output.severity} deviation from plan v{plan['version']} "
-        f"after {reads} reads: {output.reason}"
+        f"assess_training: {diagnosis.severity} deviation from plan v{plan['version']} "
+        f"after {reads} reads: {diagnosis.reason}"
     )
 
-    if _SEVERITY_RANK[output.severity] < _SEVERITY_RANK[REPLAN_MIN_SEVERITY]:
+    if _SEVERITY_RANK[diagnosis.severity] < _SEVERITY_RANK[REPLAN_MIN_SEVERITY]:
         return Command(update={"log": [log]}, goto=END)
 
-    save_feedback(store, user_id, f"Training deviation ({output.severity}): {output.reason}")
+    save_feedback(store, user_id, f"Training deviation ({diagnosis.severity}): {diagnosis.reason}")
     return Command(
         update={**planning_round_reset(), "log": [log, "assess_training: planning again"]},
         goto="create_plan",
