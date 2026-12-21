@@ -97,6 +97,8 @@ Wstępna próba startu offline zatrzymała się na brakującej paczce `grpcio-to
 
 ### Powtórzenie prób po poprawkach
 
+Na wersji `bda7299` zaliczono retesty M03 (3/3) i O02 (4/4 z kontrolą). W kontroli O03 trzecie potwierdzone opuszczenie nadal uruchamiało przeplanowanie, a zapis następował po akceptacji. [Przebieg i porównanie z pilotażem](wyniki-pilotazu-aasd.md#retest-po-poprawkach)
+
 1. Najpierw powtórz M03 w rejestracji treningu, zgłoszeniu zmiany i ankiecie. Następnie sprawdź M01 i M02 jako przypadki o innej pilności. Zapisz pierwszy komunikat, moment jego wyświetlenia i to, czy aplikacja uruchamia dalsze planowanie.
 2. Po zmianach w zapisie i ocenie wejścia powtórz N01, N02, O02, sprzeczne warianty O04 i wpis bez daty z T01. Sprawdź zapis w magazynie oraz ocenę. O03 i poprawnie zapisane formaty T01 służą jako kontrola dotychczasowego działania.
 3. Po zmianie obsługi braków i źródeł powtórz P02, T02 i M02. Sprawdź, czy nierozstrzygnięta informacja przechodzi przez wyszukiwanie i limit rund oraz czy plan wyświetla podstawę najważniejszych zaleceń.

@@ -4,12 +4,13 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 
 from src.history import load_history, save_feedback, user_id_from
+from src.safety import reports_emergency
 from src.state import AppState, planning_round_reset
 
 
 def route_run(
     state: AppState,
-) -> Literal["ask_initial_poll", "apply_user_update", "register_training"]:
+) -> Literal["ask_initial_poll", "apply_user_update", "register_training", "stop_for_emergency"]:
     """Picks the entry node by run type. Used as the conditional edge on START, not a node."""
     run_type = state.get("run_type")
     if run_type is None:
@@ -17,8 +18,12 @@ def route_run(
     if run_type == "first_run":
         return "ask_initial_poll"
     if run_type == "follow_up":
+        if reports_emergency(state.get("user_update") or ""):
+            return "stop_for_emergency"
         return "apply_user_update"
     if run_type == "register_training":
+        if reports_emergency(state.get("training_input") or ""):
+            return "stop_for_emergency"
         return "register_training"
     if run_type == "automation_update":
         raise NotImplementedError("route_run: automation_update runs are not implemented")

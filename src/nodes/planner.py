@@ -121,6 +121,8 @@ def create_plan(
     interaction = state.get("pending_interaction")
     if interaction is not None:
         asked = ask_user(interaction, config, store)
+        if asked.get("emergency_notice"):
+            return Command(update=asked, goto=END)
         if asked.get("plan_accepted"):
             asked["log"] = [*asked["log"], "create_plan: draft accepted -> END"]
             return Command(update=asked, goto=END)
