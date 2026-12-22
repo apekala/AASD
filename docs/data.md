@@ -20,10 +20,12 @@ User part of a namespace is `user_id` with `.` and `%` escaped (the store forbid
 | `(user, "plans")` | user | accepted plans | one per plan |
 | `(user, "feedback")` | user | rejection reasons, updates, deviations | one per entry |
 | `(user, "trainings")` | user | `TrainingRecord` with diagnosis | one per training |
-| `("shared", "knowledge")` | all users | research sources | one per URL hash |
+| `("shared", "knowledge")` | all users | research sources with topic/sport metadata | one per URL hash; 180-day retention based on Store `updated_at` |
 
 - One item per entry, so concurrent runs never overwrite each other.
-- `load_history` returns facts, plans, feedback and all knowledge; the planner reads it. Knowledge is not filtered by relevance.
+- `load_history` returns facts, plans and feedback. The planner separately retrieves at most five semantically relevant knowledge sources.
+- Shared knowledge is indexed with Gemini embeddings, expires after 180 days, and is pruned to at most 500 entries during knowledge reads and writes.
+- The local CLI uses an in-memory store, so its data is lost when the process exits. `langgraph dev` configures semantic indexing for its store; use a persistent store backend for durable deployments.
 - A user with facts is "known": the CLI skips the setup poll for them.
 
 ## Adding data

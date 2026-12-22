@@ -3,6 +3,9 @@ from src.state import Severity
 # Shared by every LLM-backed node. The API key is read from GOOGLE_API_KEY.
 MODEL_NAME = "gemini-3.8-flash"
 
+# Embedding model
+EMBEDDING_MODEL_NAME = "gemini-embedding-001"
+
 # Maximum number of web sources kept from one search_web call.
 MAX_WEB_SOURCES = 6
 

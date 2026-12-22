@@ -10,7 +10,7 @@ Nodes receive the store through a `store: BaseStore` parameter.
 import hashlib
 import time
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import TypedDict, cast
 
 from langchain_core.runnables import RunnableConfig
@@ -27,8 +27,14 @@ _FEEDBACK = "feedback"
 _TRAININGS = "trainings"
 # Shared by all users. User groups are the names above, so none can clash with it.
 _KNOWLEDGE_NAMESPACE = ("shared", "knowledge")
-# Page size used to read a whole namespace; `search` returns 10 items by default.
+# Number of items fetched per page when scanning the namespace for pruning.
 _PAGE_SIZE = 100
+# Knowledge older than this is deleted, based on the store item's `updated_at`.
+_KNOWLEDGE_TTL = timedelta(days=180)
+# Maximum number of non-expired shared knowledge items retained.
+_MAX_KNOWLEDGE_ITEMS = 500
+# Default number of semantically relevant sources returned to the planner.
+_KNOWLEDGE_RESULTS = 5
 
 
 class History(TypedDict):
@@ -87,7 +93,7 @@ def load_history(store: BaseStore, user_id: str) -> History:
         },
         "accepted_plans": cast(list[Plan], _log_values(store, _namespace(user_id, _PLANS))),
         "feedback": [entry["text"] for entry in _log_values(store, _namespace(user_id, _FEEDBACK))],
-        "knowledge": load_knowledge(store),
+        "knowledge": [],
     }
 
 
@@ -117,13 +123,81 @@ def _source_key(url: str) -> str:
     return hashlib.sha256(url.encode()).hexdigest()[:32]
 
 
-def save_knowledge(store: BaseStore, sources: list[Source]) -> None:
+def save_knowledge(
+    store: BaseStore,
+    sources: list[Source],
+    query: str,
+    facts: dict[str, str],
+) -> None:
+    """Store shared research sources with searchable context and bounded retention.
+
+    Args:
+        store: Store in which shared knowledge is kept.
+        sources: Sources to save, each with a title, URL, and takeaway.
+        query: Research topic attached to each source for semantic retrieval.
+        facts: User facts; the first value whose key contains "sport" is attached
+            as sport metadata. Other facts are not stored with the source.
+    """
+    now = datetime.now(UTC)
+    sport = next(
+        (value for key, value in facts.items() if "sport" in key.lower()),
+        "",
+    )
     for source in sources:
-        store.put(_KNOWLEDGE_NAMESPACE, _source_key(source["url"]), dict(source))
+        store.put(
+            _KNOWLEDGE_NAMESPACE,
+            _source_key(source["url"]),
+            {
+                **source,
+                "topic": query,
+                "sport": sport,
+            },
+        )
+    _prune_knowledge(store, now)
 
 
-def load_knowledge(store: BaseStore) -> list[Source]:
-    return [cast(Source, item.value) for item in _all_items(store, _KNOWLEDGE_NAMESPACE)]
+def load_knowledge(
+    store: BaseStore, query: str, limit: int = _KNOWLEDGE_RESULTS
+) -> list[Source]:
+    """Return the most relevant, unexpired shared research sources.
+
+    Args:
+        store: Store containing shared knowledge.
+        query: Text embedded and matched against indexed source fields.
+        limit: Maximum number of results; defaults to `_KNOWLEDGE_RESULTS`.
+    """
+    now = datetime.now(UTC)
+    _prune_knowledge(store, now)
+    if not query.strip():
+        return []
+
+    results = store.search(_KNOWLEDGE_NAMESPACE, query=query, limit=limit)
+    sources: list[Source] = []
+    for item in results:
+        sources.append(
+            cast(
+                Source,
+                {key: item.value[key] for key in ("title", "url", "takeaway")},
+            )
+        )
+        if len(sources) == limit:
+            break
+    return sources
+
+
+def _prune_knowledge(store: BaseStore, now: datetime) -> None:
+    items = _all_items(store, _KNOWLEDGE_NAMESPACE)
+    retained: list[tuple[datetime, Item]] = []
+    for item in items:
+        updated_at = item.updated_at
+        if now - updated_at > _KNOWLEDGE_TTL:
+            store.delete(_KNOWLEDGE_NAMESPACE, item.key)
+        else:
+            retained.append((updated_at, item))
+
+    retained.sort(key=lambda entry: (entry[0], entry[1].key), reverse=True)
+    for _, item in retained[_MAX_KNOWLEDGE_ITEMS:]:
+        store.delete(_KNOWLEDGE_NAMESPACE, item.key)
 
 
 # Trainings are not part of `History`: each one is its own store item, so the log can

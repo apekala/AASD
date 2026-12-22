@@ -8,7 +8,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 from src.config import MAX_GAP_ROUNDS, MODEL_NAME
-from src.history import History, load_history, user_id_from
+from src.history import History, load_history, load_knowledge, user_id_from
 from src.nodes.interviewer import ask_user
 from src.state import AppState, InformationGap, Plan
 
@@ -106,6 +106,12 @@ def _build_prompt(history: History, previous: Plan | None, final_round: bool) ->
     return prompt
 
 
+def _knowledge_query(history: History) -> str:
+    facts = "\n".join(f"{key}: {value}" for key, value in history["user_facts"].items())
+    recent_feedback = "\n".join(history["feedback"][-3:])
+    return "\n".join(part for part in (facts, recent_feedback) if part).strip()
+
+
 def create_plan(
     state: AppState, config: RunnableConfig, store: BaseStore
 ) -> Command[Literal["search_web", "ask_followup_poll", "ask_plan_review", "__end__"]]:
@@ -129,6 +135,8 @@ def create_plan(
     final_round = gap_rounds >= MAX_GAP_ROUNDS
 
     history = load_history(store, user_id_from(config))
+    knowledge_query = state.get("knowledge_query") or _knowledge_query(history)
+    history["knowledge"] = load_knowledge(store, knowledge_query)
     previous = _previous_plan(state, history)
     output: PlannerOutput = _planner_llm().invoke(
         [
@@ -154,6 +162,10 @@ def create_plan(
         "information_gaps": gaps,
         "gap_rounds": gap_rounds + 1 if is_draft else gap_rounds,
     }
+    if requests:
+        update["knowledge_query"] = "\n".join(requests)
+    elif knowledge_query:
+        update["knowledge_query"] = knowledge_query
 
     if output.plan is not None:
         version = (previous["version"] if previous is not None else 0) + 1

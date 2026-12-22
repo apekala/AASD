@@ -4,6 +4,13 @@
   "graphs": {
     "aasd": "./src/graph.py:graph"
   },
+  "store": {
+    "index": {
+      "embed": "./src/embeddings.py:embed_texts_async",
+      "dims": 768,
+      "fields": ["title", "takeaway", "topic", "sport"]
+    }
+  },
   "env": "./.env",
   "source": {
     "kind": "uv"

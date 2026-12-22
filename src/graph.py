@@ -1,7 +1,9 @@
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.store.base import IndexConfig
 from langgraph.store.memory import InMemoryStore
+from src.embeddings import embed_texts
 
 from src.nodes.coordinator import apply_user_update, route_run
 from src.nodes.interviewer import ask_followup_poll, ask_initial_poll, ask_plan_review
@@ -48,7 +50,13 @@ def build_graph() -> CompiledStateGraph:
     The checkpointer keeps each thread's state. The store keeps each user's history
     across threads. Both live in memory only, in this process.
     """
-    return _builder().compile(checkpointer=InMemorySaver(), store=InMemoryStore())
+    index: IndexConfig = {
+        "embed": embed_texts,
+        "dims": 768,
+        "fields": ["title", "takeaway", "topic", "sport"],
+    }
+    store = InMemoryStore(index=index)
+    return _builder().compile(checkpointer=InMemorySaver(), store=store)
 
 
 # LangGraph API (`langgraph dev`) rejects a graph that brings its own checkpointer

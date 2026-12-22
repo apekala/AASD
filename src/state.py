@@ -70,6 +70,7 @@ class AppState(TypedDict, total=False):
     plan_accepted: bool | None  # None = not reviewed yet
     information_gaps: list[InformationGap]  # latest planner output, read by ask_followup_poll
     research_requests: list[str]  # latest planner output, read by search_web
+    knowledge_query: str  # semantic query used to retrieve knowledge for this planning round
     pending_interaction: Interaction | None  # follow-up poll, asked by create_plan
     gap_rounds: int  # incremented whenever the planner asks for research or user info
     # Human-readable trace of what each node did.
@@ -83,4 +84,5 @@ def planning_round_reset() -> AppState:
         "gap_rounds": 0,
         "information_gaps": [],
         "research_requests": [],
+        "knowledge_query": "",
     }
