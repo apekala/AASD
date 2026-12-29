@@ -16,7 +16,7 @@ from typing import TypedDict, cast
 from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore, Item
 
-from src.config import KNOWLEDGE_RESULTS
+from src.config import KNOWLEDGE_RESULTS, MIN_KNOWLEDGE_SCORE
 from src.state import Plan, Source
 from src.training_models import TrainingDiagnosis, TrainingRecord
 
@@ -172,6 +172,7 @@ def load_knowledge(
     return [
         cast(Source, {key: item.value[key] for key in ("title", "url", "takeaway")})
         for item in results
+        if item.score is not None and item.score >= MIN_KNOWLEDGE_SCORE
     ]
 
 

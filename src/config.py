@@ -9,6 +9,8 @@ EMBEDDING_MODEL_NAME = "gemini-embedding-001"
 # Default and maximum number of stored knowledge items returned by search_knowledge.
 KNOWLEDGE_RESULTS = 5
 MAX_KNOWLEDGE_RESULTS = 10
+# Minimum semantic similarity score for a stored knowledge result to be returned.
+MIN_KNOWLEDGE_SCORE = 0.65
 
 # Maximum number of web sources kept from one search_web call.
 MAX_WEB_SOURCES = 6

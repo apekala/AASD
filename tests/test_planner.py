@@ -23,7 +23,9 @@ def _fake_embed(texts: list[str]) -> list[list[float]]:
     """Map sport keywords to 3D vectors for offline semantic search tests."""
     return [
         [
-            1.0 if any(w in text.lower() for w in ("run", "marathon", "5k", "interval")) else 0.0,
+            1.0
+            if any(w in text.lower() for w in ("run", "marathon", "5k", "interval", "mileage"))
+            else 0.0,
             1.0 if any(w in text.lower() for w in ("swim", "pool", "freestyle")) else 0.0,
             1.0 if any(w in text.lower() for w in ("cycle", "bike", "cadence")) else 0.0,
         ]
@@ -157,6 +159,30 @@ def test_search_knowledge_no_matches(
     )
     run_plan(store, monkeypatch, model)
     assert tool_messages(model) == ["No stored knowledge matches this query."]
+
+
+def test_search_knowledge_filters_low_relevance_results(
+    store: InMemoryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save_knowledge(
+        store,
+        [
+            {
+                "title": "Running guide",
+                "url": "https://example.test/running",
+                "takeaway": "Build running volume gradually.",
+            }
+        ],
+        "running marathon",
+        {"sport": "running"},
+    )
+    model = ScriptedChat(
+        script=[tool_calls(knowledge_call("k1", "swimming freestyle")), plan_answer()]
+    )
+
+    run_plan(store, monkeypatch, model)
+
+    assert tool_messages(model)[0] == "No stored knowledge matches this query."
 
 
 def test_search_web_extracts_cited_sources_and_stores_them_for_reuse(
