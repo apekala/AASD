@@ -1,0 +1,37 @@
+flowchart TD
+    start([START])
+    koniec([KONIEC])
+
+    ask_initial_poll["<b>Ankieta początkowa</b>"]:::wezel
+    apply_user_update["<b>Zapis zmiany</b>"]:::wezel
+    register_training["<b>Zapis treningu</b>"]:::wezel
+    assess_training["<b>Ocena treningu</b>"]:::wezel
+    create_plan["<b>Tworzenie planu</b>"]:::wezel
+    ask_followup_poll["<b>Dodatkowe pytania</b>"]:::wezel
+    ask_plan_review["<b>Akceptacja planu</b>"]:::wezel
+
+    plan_tools{{"<b>ToolNode</b><br/>baza wiedzy, internet"}}:::narzedzia
+    assess_tools{{"<b>ToolNode</b><br/>starsze treningi"}}:::narzedzia
+
+    create_plan <-.-> plan_tools
+    assess_training <-.-> assess_tools
+
+    start -->|nowy użytkownik| ask_initial_poll
+    start -->|zmiana celu lub ograniczeń| apply_user_update
+    start -->|zgłoszenie treningu| register_training
+
+    ask_initial_poll --> create_plan
+    apply_user_update --> create_plan
+    register_training --> assess_training
+    assess_training -->|istotne odstępstwo| create_plan
+    assess_training -->|brak istotnego odstępstwa| koniec
+
+    create_plan -->|brakuje informacji| ask_followup_poll
+    ask_followup_poll --> create_plan
+    create_plan -->|plan gotowy| ask_plan_review
+    create_plan -->|szkic zaakceptowany| koniec
+    ask_plan_review -->|plan odrzucony| create_plan
+    ask_plan_review -->|plan zaakceptowany| koniec
+
+    classDef wezel fill:#cfe2f3,stroke:#3d78b0,color:#222
+    classDef narzedzia fill:#f3f3f3,stroke:#666,color:#222,stroke-dasharray:5 4
