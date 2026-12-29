@@ -26,3 +26,5 @@ htmlcov/
 
 # OS and editor noise
 .DS_Store
+
+.vscode/
