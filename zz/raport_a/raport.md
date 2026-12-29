@@ -1,17 +1,6 @@
-# Raport A — Identyfikacja problemu i koncepcja systemu agentowego wspierającego planowanie treningów
+## Raport A: Identyfikacja problemu i koncepcja systemu agentowego wspierającego planowanie treningów
 
-**Przedmiot:** AASD
-
-**Skład zespołu:**
-
-- Antoni Pękała
-- Julian Uziembło
-- Natalia Prokopiuk
-- Franciszek Zarębski
-
-**Repozytorium projektu:** https://github.com/apekala/AASD  
-
-## 1. Cel i zakres projektu
+### 1. Cel i zakres projektu
 
 Celem projektu jest opracowanie systemu agentowego wspierającego osoby amatorsko uprawiające sport w tworzeniu planów treningowych, dostosowywaniu ich do zmieniających się możliwości oraz ocenie realizacji założonych celów. System ma uwzględniać informacje przekazywane przez użytkownika, historię aktywności oraz dane z udostępnionych źródeł, takich jak kalendarz czy aplikacja monitorująca treningi.
 
@@ -19,7 +8,7 @@ Projekt dotyczy również procesu uczenia się: poznawania zasad treningu, rozum
 
 Niniejszy raport przedstawia wybór obszaru badania, wyniki trzech wywiadów, analizę problemów, porównanie możliwych rozwiązań oraz koncepcję systemu wieloagentowego. Architektura i plan walidacji opisane w dalszej części są propozycjami do realizacji. Skuteczność rozwiązania nie została jeszcze zweryfikowana.
 
-## 2. Wybór obszaru badania
+### 2. Wybór obszaru badania
 
 Zespół tworzy czterech studentów informatyki drugiego stopnia, posiadających wcześniejsze wykształcenie z zakresu inżynierii internetu rzeczy i telekomunikacji. Wszyscy członkowie zespołu pracują jako programiści.
 
@@ -32,13 +21,13 @@ Podczas wstępnej dyskusji wskazaliśmy sytuacje, w których sami zdobywamy wied
 
 Zdecydowaliśmy się dokładniej zbadać ostatni z wymienionych obszarów. Mamy dostęp do osób uprawiających sport amatorsko oraz do instruktora, co umożliwia zebranie informacji zarówno z perspektywy osoby uczącej się, jak i osoby prowadzącej naukę. Do potencjalnych rozmówców należą również studenci, współpracownicy i członkowie rodzin zespołu.
 
-## 3. Badanie potrzeb i zebrane obserwacje
+### 3. Badanie potrzeb i zebrane obserwacje
 
 Przeprowadziliśmy trzy wywiady dotyczące nauki i rozwijania umiejętności sportowych: samodzielnego rozpoczęcia biegania, nauki jazdy na nartach oraz nauki gry w padla. Rozmowy miały charakter rozpoznawczy. Ich celem było poznanie konkretnych trudności, sposobów radzenia sobie z nimi i konsekwencji dla procesu nauki.
 
 Poniższe opisy stanowią syntezę relacji rozmówców. Nie są wynikami pomiarów sprawności ani niezależnej oceny jakości ich treningu.
 
-### 3.1. Wywiad 1 — Samodzielna nauka biegania
+#### 3.1. Wywiad 1 — Samodzielna nauka biegania
 
 **Profil rozmówczyni i kontekst.** Osoba rozpoczynająca bieganie, która próbowała samodzielnie przygotować plan treningowy i połączyć jego realizację z pracą oraz innymi obowiązkami.
 
@@ -48,7 +37,7 @@ Nie miała wystarczającej wiedzy, aby ocenić wpływ takiej modyfikacji na real
 
 **Interpretacja zespołu.** Wywiad wskazuje na trudność w aktualizowaniu planu po zmianie dostępności czasowej oraz na niepewność dotyczącą konsekwencji podejmowanych decyzji. Stanowi bezpośrednią przesłankę do zbadania potrzeby wsparcia w dostosowywaniu treningów.
 
-### 3.2. Wywiad 2 — Nauka jazdy na nartach
+#### 3.2. Wywiad 2 — Nauka jazdy na nartach
 
 **Profil rozmówcy i kontekst.** Instruktor narciarstwa uczący dzieci i dorosłych w różnym wieku. Większość jego uczniów stanowią dzieci do 12. roku życia.
 
@@ -58,7 +47,7 @@ Istotną przeszkodą są wcześniej utrwalone nawyki. Ich zmiana może wymagać 
 
 **Interpretacja zespołu.** Wywiad wskazuje na znaczenie indywidualizacji procesu nauki, stopniowania trudności i informacji zwrotnej. Nie stanowi bezpośredniego dowodu na problem samodzielnego układania planów, ale pokazuje czynniki, które mogą wpływać na ich dopasowanie do użytkownika.
 
-### 3.3. Wywiad 3 — Samodzielna nauka gry w padla
+#### 3.3. Wywiad 3 — Samodzielna nauka gry w padla
 
 **Profil rozmówcy i kontekst.** Początkujący gracz padla, mający wcześniejsze doświadczenie w tenisie i squashu. Uczy się ze znajomymi, którzy również rozpoczynali naukę od podstaw. Rozwija także własny projekt trackera do padla.
 
@@ -68,7 +57,7 @@ Rozmówca korzystał z materiałów na YouTubie i Instagramie. Filmy prezentowa�
 
 **Interpretacja zespołu.** Wywiad wskazuje na trudność w samodzielnej ocenie umiejętności i ustalaniu kolejnych kroków nauki. Opisany brak postępów jest subiektywną oceną rozmówcy; nie został potwierdzony pomiarem ani oceną instruktora.
 
-### 3.4. Synteza wyników i ograniczenia badania
+#### 3.4. Synteza wyników i ograniczenia badania
 
 Zebrany materiał pozwolił wyróżnić następujące trudności:
 
@@ -85,7 +74,7 @@ W notatkach pojawił się również temat szukania instruktora lub lekcji dopaso
 
 Badanie obejmuje niewielką i zróżnicowaną grupę. Perspektywa instruktora różni się od perspektywy osoby trenującej samodzielnie, a poszczególne dyscypliny mają odmienne wymagania. Wywiady pozwalają sformułować hipotezy, lecz nie potwierdzają jeszcze powszechności problemu ani skuteczności proponowanego rozwiązania.
 
-## 4. Porównanie problemów i wybór kierunku projektu
+### 4. Porównanie problemów i wybór kierunku projektu
 
 Do dalszej analizy wybraliśmy trzy kierunki: wyszukiwanie wiarygodnej wiedzy, planowanie i dostosowywanie treningów oraz analizę zależności między elementami treningu.
 
@@ -109,35 +98,35 @@ Porównaliśmy je według sześciu kryteriów. Oceny w skali od 1 do 5 są ocena
 
 Na podstawie dyskusji, jako problem do rozwiązania wybraliśmy **planowanie treningów i dostosowywanie ich do aktualnych możliwości użytkownika**. Uznaliśmy go za warty rozwiązania ze względu na opisany przypadek trudności, dostęp do potencjalnych użytkowników i możliwość zastosowania procesu iteracyjnego. Wybór ma charakter wstępny i wymaga dalszej walidacji.
 
-### 4.1. Opis wybranego problemu
+#### 4.1. Opis wybranego problemu
 
 Osoby amatorsko uprawiające sport, które samodzielnie organizują treningi, mogą mieć trudność z opracowaniem planu odpowiadającego ich celom oraz z aktualizowaniem go po zmianie dostępności czasowej, wykonaniu treningów w inny sposób niż zaplanowano lub zmianie samopoczucia. Brak wiedzy o zależnościach między elementami treningu utrudnia im ocenę konsekwencji takich decyzji.
 
 Bezpośrednią przesłanką jest wywiad dotyczący biegania. Pozostałe rozmowy uzupełniają obraz o znaczenie indywidualizacji, informacji zwrotnej i rozpoznawania kolejnych kroków rozwoju. Zakładamy, że potrzeba wsparcia może występować także w innych dyscyplinach, ale zakres tego uogólnienia wymaga sprawdzenia.
 
-## 5. Porównanie możliwych rozwiązań
+### 5. Porównanie możliwych rozwiązań
 
-### 5.1. Rozwiązanie bez AI
+#### 5.1. Rozwiązanie bez AI
 
 Użytkownik wypełnia formularz dotyczący celu, poziomu zaawansowania i dostępnego czasu. Program dobiera plan z wcześniej przygotowanego zbioru, ewentualnie dostosowując jego parametry według zdefiniowanych reguł.
 
 Zaletą jest możliwość dokładnej kontroli treści planów i reguł ich doboru. Rozwiązanie wymaga jednak wcześniejszego przygotowania materiałów przez specjalistów. Zakres obsługiwanych dyscyplin i sytuacji zależy od opracowanej bazy, a reagowanie na nietypowe zmiany wymaga rozbudowanych reguł.
 
-### 5.2. Rozwiązanie z pojedynczym modelem językowym
+#### 5.2. Rozwiązanie z pojedynczym modelem językowym
 
 Model prowadzi rozmowę z użytkownikiem, zbiera informacje i proponuje plan lub jego modyfikację. Może także odpowiadać na pytania na podstawie przygotowanej bazy materiałów dotyczących treningu.
 
 Takie rozwiązanie zapewnia elastyczny interfejs i może reagować na opisane zmiany. Samo wykorzystanie pojedynczego modelu nie wyklucza personalizacji. W najprostszym wariancie utrzymanie historii, pobieranie danych z wielu źródeł oraz kontrola zgodności kolejnych zmian wymagają jednak dodatkowych mechanizmów.
 
-### 5.3. Rozwiązanie wieloagentowe
+#### 5.3. Rozwiązanie wieloagentowe
 
 System koordynuje zbieranie informacji o użytkowniku, pozyskiwanie wiedzy, tworzenie planu, sprawdzanie proponowanych zmian i analizowanie jego realizacji. Korzysta z ankiet oraz udostępnionych źródeł danych, takich jak kalendarz, historia aktywności i dane z urządzenia sportowego.
 
 Potencjalną zaletą jest jawny podział odpowiedzialności oraz możliwość wielokrotnego wykonywania kolejnych kroków po pojawieniu się nowych informacji. Rozwiązanie jest bardziej złożone, a sam podział na agentów nie gwarantuje wyższej jakości. Jego zasadność powinna zostać oceniona w porównaniu z prostszym wariantem.
 
-## 6. Koncepcja proponowanego systemu
+### 6. Koncepcja proponowanego systemu
 
-### 6.1. Działania użytkownika
+#### 6.1. Działania użytkownika
 
 Użytkownik korzysta z prostego interfejsu webowego, w którym:
 
@@ -148,7 +137,7 @@ Użytkownik korzysta z prostego interfejsu webowego, w którym:
 - zgłasza zmiany ograniczające realizację planu;
 - może udostępnić kalendarz i podłączyć źródło danych o aktywności, np. aplikację treningową lub urządzenie sportowe.
 
-### 6.2. Działania systemu
+#### 6.2. Działania systemu
 
 System zbiera informacje o użytkowniku, wyszukuje odpowiednie materiały dotyczące metod treningowych i przygotowuje propozycję planu. Następnie porównuje założenia z historią realizacji oraz reaguje na nowe informacje.
 
@@ -156,23 +145,23 @@ W przypadku zmiany dostępności, pominięcia treningu lub zgłoszenia trudnośc
 
 Koncepcja obejmuje również analizę postępów i obciążenia na podstawie dostępnych danych. Zakres i wiarygodność tych analiz zależą od jakości źródeł oraz przyjętych metod, dlatego wymagają osobnej weryfikacji.
 
-### 6.3. Wpływ na proces uczenia się
+#### 6.3. Wpływ na proces uczenia się
 
 System ma ułatwiać przejście od ogólnych materiałów o treningu do decyzji odnoszących się do konkretnej sytuacji użytkownika. Uzasadnienia zmian powinny pomagać zrozumieć rolę regularności, intensywności, odpoczynku i stopniowania trudności.
 
 Oczekiwaną korzyścią jest ograniczenie czasu potrzebnego na przygotowanie i aktualizowanie planu oraz zwiększenie zrozumienia decyzji treningowych. Poprawa efektywności treningu pozostaje zakładanym efektem długoterminowym, którego nie można potwierdzić samym testem makiety.
 
-### 6.4. Uzasadnienie zastosowania agentów
+#### 6.4. Uzasadnienie zastosowania agentów
 
 Agentowy charakter rozwiązania wynika z realizacji procesu wieloetapowego: zebrania kontekstu, rozpoznania brakujących danych, wykorzystania narzędzi, opracowania zmiany, sprawdzenia jej zgodności z ograniczeniami oraz ponowienia procesu po otrzymaniu informacji zwrotnej.
 
 Przykładowo, po opuszczeniu treningu system powinien sprawdzić aktualny plan i dostępność użytkownika, ustalić znaczenie brakującej aktywności, przygotować wariant modyfikacji i przedstawić jego uzasadnienie. Podział odpowiedzialności pomiędzy agentów ma umożliwiać niezależną ocenę tych etapów i ułatwiać diagnozowanie błędów.
 
-## 7. Proponowana architektura rozwiązania
+### 7. Proponowana architektura rozwiązania
 
 Poniższa architektura stanowi propozycję realizacji koncepcji. Nie opisuje już zaimplementowanych komponentów.
 
-### 7.1. Komponenty i odpowiedzialności
+#### 7.1. Komponenty i odpowiedzialności
 
 | Komponent | Odpowiedzialność |
 |---|---|
@@ -186,7 +175,7 @@ Poniższa architektura stanowi propozycję realizacji koncepcji. Nie opisuje ju�
 
 Sprawdzanie przez agenta oceny powinno zostać uzupełnione regułami programistycznymi tam, gdzie ograniczenia dają się jednoznacznie zapisać, np. przy kontroli dostępnych dni i czasu. Ocena wykonana przez kolejny model językowy nie jest niezależnym potwierdzeniem poprawności treningowej. Ponadto, kluczowa pod kątem zdrowia fizycznego i psychicznego użytkownika praca agentów, jak np. ustalanie ilości treningów, powinna być szczególnie dogłębnie sprawdzana na różne dostępne sposoby, aby nie powodować negatywnych konsekwencji.
 
-### 7.2. Przepływ działania
+#### 7.2. Przepływ działania
 
 1. Użytkownik określa cel, możliwości i dostępność, a system zapisuje jego profil.
 2. Agent koordynujący sprawdza kompletność informacji i w razie potrzeby zadaje pytania.
@@ -198,7 +187,7 @@ Sprawdzanie przez agenta oceny powinno zostać uzupełnione regułami programist
 
 Wersjonowanie pozwoli porównać kolejne plany i odtworzyć przyczyny ich modyfikacji. Integracje mają dostarczać danych za zgodą użytkownika; propozycja architektury nie zakłada automatycznego uzyskania dostępu do wszystkich wymienionych źródeł.
 
-### 7.3. Ryzyka i ograniczenia
+#### 7.3. Ryzyka i ograniczenia
 
 Najważniejszym ryzykiem jest wygenerowanie planu nieskutecznego albo niedopasowanego do możliwości użytkownika. Źródłem błędów mogą być niewiarygodne materiały, niepełne dane, błędna interpretacja historii lub nieprawidłowa rekomendacja modelu.
 
@@ -206,7 +195,7 @@ System powinien wskazywać niepewność i ograniczenia posiadanych informacji. Z
 
 Dodatkowym wyzwaniem jest zróżnicowanie dyscyplin sportowych. Weryfikacja rozwiązania powinna rozdzielać zgodność planu z ograniczeniami użytkownika, jego zrozumiałość i preferencje badanych od oceny poprawności merytorycznej oraz rzeczywistych efektów treningu.
 
-## 8. Hipotezy do weryfikacji
+### 8. Hipotezy do weryfikacji
 
 **Hipoteza problemowa.** Osoby amatorsko uprawiające sport, które samodzielnie organizują treningi, doświadczają trudności w tworzeniu planu, aktualizowaniu go po zmianie warunków i ocenie konsekwencji takich zmian. Będziemy ją dalej badać poprzez pytania o ostatnie rzeczywiste sytuacje, podjęte decyzje i obecne sposoby radzenia sobie z trudnością.
 
@@ -214,15 +203,15 @@ Dodatkowym wyzwaniem jest zróżnicowanie dyscyplin sportowych. Weryfikacja rozw
 
 Preferencja użytkowników będzie sygnałem dotyczącym postrzeganej wartości rozwiązania. Nie będzie dowodem jego przewagi treningowej ani bezpieczeństwa planów.
 
-## 9. Proponowany plan testu
+### 9. Proponowany plan testu
 
 Test nie został jeszcze przeprowadzony. Poniższe liczebności, zadania i progi są propozycją do ustalenia przed rekrutacją i zebraniem wyników.
 
-### 9.1. Uczestnicy
+#### 9.1. Uczestnicy
 
 Proponujemy udział ośmiu osób amatorsko uprawiających sport, które samodzielnie organizują przynajmniej część swoich treningów. Podczas rekrutacji ustalimy ich dyscypliny, doświadczenie i obecny sposób planowania. Różnice te uwzględnimy przy interpretacji wyników; tak mała próba nie pozwoli na osobne wnioski dla każdej dyscypliny.
 
-### 9.2. Metoda i zadanie
+#### 9.2. Metoda i zadanie
 
 Wykorzystamy prostą makietę aplikacji lub prototyp z przygotowanym planem wyjściowym odpowiednim do danego scenariusza. Zmiana planu może być generowana przez model językowy, bez wcześniejszego budowania pełnej architektury i wszystkich integracji. Taki test pozwala sprawdzić koncepcję interakcji, ale nie dowodzi jeszcze przewagi systemu wieloagentowego.
 
@@ -236,7 +225,7 @@ Przebieg testu:
 
 Scenariusz nie będzie wymagał wykonywania zaproponowanych treningów. Dane z kalendarza, urządzeń czy aplikacji śledzących kondycję fizyczną użytkownika oraz przebieg treningu, mogą być symulowane na potrzeby zadania.
 
-### 9.3. Pytania po zadaniu
+#### 9.3. Pytania po zadaniu
 
 - Co wpłynęło na wybór danego planu lub brak preferencji?
 - Które zmiany były zrozumiałe, a które wymagały dodatkowego wyjaśnienia?
@@ -246,7 +235,7 @@ Scenariusz nie będzie wymagał wykonywania zaproponowanych treningów. Dane z k
 - W jakiej rzeczywistej sytuacji skorzystałbyś lub skorzystałabyś z takiej pomocy?
 - Jakie zmiany system mógłby proponować samodzielnie, a które powinny wymagać Twojej akceptacji?
 
-### 9.4. Metryki i kryteria interpretacji
+#### 9.4. Metryki i kryteria interpretacji
 
 Głównym metryką zasadności proponowanego rozwiązania będzie wybór uczestnika wraz z uzasadnieniem. Dodatkowo, zapiszemy czas samodzielnej modyfikacji i pracy z prototypem, zgodność wariantów z ograniczeniami scenariusza oraz ocenę zrozumiałości i zaufania w skali 1–5. Kolejność etapów może wpływać na czas, dlatego pomiar ten będzie miał charakter pomocniczy.
 
@@ -258,13 +247,13 @@ Proponujemy następujące kryteria ustalone przed badaniem:
 
 Naruszenie jawnych ograniczeń scenariusza będzie rejestrowane jako błąd niezależnie od preferencji uczestnika. Ocena jakości treningowej wymaga dodatkowej konsultacji z osobą posiadającą odpowiednie kompetencje.
 
-### 9.5. Ograniczenia testu
+#### 9.5. Ograniczenia testu
 
 Wynik będzie zależał od jakości przygotowanego planu, scenariusza, modelu i interfejsu. Mała, dogodnościowa próba ogranicza możliwość uogólnienia. Uczestnicy mogą kierować się sposobem prezentacji lub szczegółowością uzasadnienia, a nie jakością samego planu. Porównanie po samodzielnym wykonaniu zadania może także wpływać na ich późniejsze zachowanie.
 
 Test pozwoli ocenić postrzeganą przydatność i użyteczność koncepcji w określonym zadaniu. Nie pozwoli potwierdzić poprawy wyników sportowych, długoterminowej regularności ani bezpieczeństwa planów.
 
-### 9.6. Dalsze działania
+#### 9.6. Dalsze działania
 
 **Po wyniku pozytywnym** przejdziemy do implementacji i kolejnych testów prototypu, uwzględniając błędy oraz uwagi uczestników. Oddzielnie zaplanujemy ocenę jakości planów i porównanie architektury wieloagentowej z prostszym rozwiązaniem.
 
@@ -272,7 +261,7 @@ Test pozwoli ocenić postrzeganą przydatność i użyteczność koncepcji w okr
 
 **Po wyniku niejednoznacznym** doprecyzujemy niepewne założenia i zaplanujemy kolejny test. Jeśli zmienimy scenariusz, sposób generowania planu lub kryteria oceny, potraktujemy to jako nowe badanie i ustalimy jego zasady przed zebraniem kolejnych wyników.
 
-## 10. Stan prac i kolejne kroki
+### 10. Stan prac i kolejne kroki
 
 Dotychczas wybraliśmy obszar badania, przeprowadziliśmy trzy wywiady, uporządkowaliśmy problemy i porównaliśmy możliwe kierunki projektu. Wybraliśmy planowanie oraz dostosowywanie treningów i opisaliśmy koncepcję rozwiązania. W niniejszym raporcie przedstawiamy również propozycję architektury oraz plan pierwszej walidacji.
 

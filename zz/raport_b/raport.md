@@ -1,7 +1,6 @@
-# Projekt systemu wieloagentowego – Inteligentny Asystent Treningowy (Gaia + BPMN)
-*Autorzy: Antoni Pękała, Natalia Prokopiuk, Julian Uziembło, Franciszek Zarębski*
+## Raport B: Projekt systemu wieloagentowego (Gaia + BPMN)
 
-## 1. Wprowadzenie i cel systemu
+### 1. Wprowadzenie i cel systemu
 
 Celem projektu jest opracowanie architektury systemu wieloagentowego wspierającego użytkownika w planowaniu, monitorowaniu oraz adaptacji treningów sportowych. System integruje dane z zewnętrznych aplikacji i urządzeń sportowych, zarządza kalendarzem użytkownika, przeprowadza okresowe i kontekstowe ankiety oraz gromadzi zweryfikowaną wiedzę dziedzinową o sporcie, aby generować bezpieczne i spersonalizowane plany treningowe.
 
@@ -9,7 +8,7 @@ Projekt został zrealizowany w oparciu o metodykę **Gaia** (obejmującą modele
 
 ---
 
-## 2. Wymagania funkcjonalne
+### 2. Wymagania funkcjonalne
 
 | ID | Nazwa wymagania | Opis | Powiązane role |
 | :--- | :--- | :--- | :--- |
@@ -26,13 +25,13 @@ Projekt został zrealizowany w oparciu o metodykę **Gaia** (obejmującą modele
 
 ---
 
-## 3. Faza Analizy
+### 3. Faza Analizy
 
-### 3.1. Model Ról
+#### 3.1. Model Ról
 
 W systemie wyodrębniono **7 wyspecjalizowanych ról**, z których każda posiada ściśle określony zakres odpowiedzialności, uprawnienia do zasobów oraz reguły żywotności (*Liveness*) i bezpieczeństwa (*Safety*).
 
-#### 1. `COORDINATOR`
+##### 1. `COORDINATOR`
 * **Opis:** Koordynuje działanie aplikacji; analizuje stan wiedzy o użytkowniku i sporcie, a na tej podstawie podejmuje decyzje o dalszych krokach (wygenerowanie planu, zlecenie ankiety lub brak zmian).
 * **Protokoły i aktywności:** `UserKnowledgeChanged`, `CalendarChanged`, `GetUserKnowledge`, `GetSportKnowledge`, `GeneratePlan`, `GenerateQuestionnaire`, `ReturnQuestionnaireResult`, `GetSummary`, `ReturnSummary`, `AcceptPlan`, `SavePlan`, `Analyze`, `InformUser`.
 * **Uprawnienia (`Permissions`):**
@@ -41,7 +40,7 @@ W systemie wyodrębniono **7 wyspecjalizowanych ról**, z których każda posiad
   * *Liveness:* `Coordinator = (AwaitChange . AnalyzeUserState . DecideWhatNext . [InformUser])^ω`
   * *Safety:* `planDecision ≠ accepted ⇒ SavePlan` nie jest wykonywane (plan trafia do kalendarza użytkownika wyłącznie po jego akceptacji).
 
-#### 2. `PLANNER`
+##### 2. `PLANNER`
 * **Opis:** Generuje bezpieczne i wykonalne plany treningowe użytkownika z uzasadnieniem oraz odwołaniami do źródeł.
 * **Protokoły i aktywności:** `GetFreeTime`, `GetSportKnowledge`, `GeneratePlanRequest`, `GeneratePlanResponse`, `CheckPlanChanged`, `GeneratePlan`.
 * **Uprawnienia (`Permissions`):**
@@ -51,7 +50,7 @@ W systemie wyodrębniono **7 wyspecjalizowanych ról**, z których każda posiad
   * *Liveness:* `Planner = (GeneratePlanRequest . MakePlan . GeneratePlanResponse)^ω`
   * *Safety:* `isPlanSafe = false ⇒ plan = NULL` oraz `isPlanPossible = false ⇒ plan = NULL`.
 
-#### 3. `CALENDARMANAGER`
+##### 3. `CALENDARMANAGER`
 * **Opis:** Zarządza kalendarzem użytkownika (odczyt wydarzeń, obliczanie okien wolnego czasu, zapis zaakceptowanego planu).
 * **Protokoły i aktywności:** `CalendarChanged`, `FreeTimeRequest`, `FreeTimeResponse`, `SavePlan`, `CheckIfPlanChanged`, `ReadCalendar`, `CalculateFreeTime`, `WritePlan`.
 * **Uprawnienia (`Permissions`):**
@@ -61,7 +60,7 @@ W systemie wyodrębniono **7 wyspecjalizowanych ról**, z których każda posiad
   * *Liveness:* `CalendarManager = (CheckIfPlanChanged | SupplyRequestedData | ChangeCalendar)^ω`
   * *Safety:* `overlapExist = true ⇒ planSaveError` (zabezpieczenie przed nadpisaniem istniejących wydarzeń w kalendarzu).
 
-#### 4. `SPORTKNOWLEDGECOLLECTOR`
+##### 4. `SPORTKNOWLEDGECOLLECTOR`
 * **Opis:** Pozyskuje (lokalnie lub online), ocenia i przechowuje wiedzę treningową dotyczącą dyscypliny i celu użytkownika, udostępniając ją Koordynatorowi i Planerowi wraz ze źródłami i ograniczeniami.
 * **Protokoły i aktywności:** `SportKnowledgeRequest`, `SportKnowledgeResponse`, `DefineMissingInformation`, `SearchSources`, `EvaluateSources`, `BuildKnowledgeResponse`.
 * **Uprawnienia (`Permissions`):**
@@ -72,7 +71,7 @@ W systemie wyodrębniono **7 wyspecjalizowanych ról**, z których każda posiad
   * *Liveness:* `SportKnowledgeCollector = (SportKnowledgeRequest . DefineMissingInformation . SearchSources . EvaluateSources . BuildKnowledgeResponse . SportKnowledgeResponse)^ω`
   * *Safety:* Zapis do `sportKnowledge` wymaga ocenionych źródeł, zakresu zastosowania i daty sprawdzenia; błąd wyszukiwania lub zapisu zachowuje poprzednią zawartość bazy.
 
-#### 5. `USERDATACOLLECTOR`
+##### 5. `USERDATACOLLECTOR`
 * **Opis:** Dostarcza skondensowaną wiedzę o użytkowniku na żądanie oraz informuje Koordynatora o zmianach jej stanu.
 * **Protokoły i aktywności:** `UserDataChanged`, `UserKnowledgeRequest`, `UserKnowledgeResponse`, `CheckIfDataChanged`, `ReadUserData`.
 * **Uprawnienia (`Permissions`):**
@@ -82,7 +81,7 @@ W systemie wyodrębniono **7 wyspecjalizowanych ról**, z których każda posiad
   * *Liveness:* `UserDataCollector = (HandleChangedData | SupplyRequestedData)^ω`
   * *Safety:* `true`
 
-#### 6. `QUESTIONNAIREHANDLER`
+##### 6. `QUESTIONNAIREHANDLER`
 * **Opis:** Zbiera informacje o realizacji treningów, samopoczuciu i powodach odrzucenia planu poprzez ankiety okresowe i kontekstowe; waliduje odpowiedzi, zapisuje je i generuje podsumowania historyczne.
 * **Protokoły i aktywności:** `GenerateQuestionnaireRequest`, `QuestionnaireInteraction`, `GenerateQuestionnaireResponse`, `GetSummary`, `ReturnSummary`, `CheckQuestionnaireDue`, `PrepareQuestionnaire`, `ValidateAnswers`, `SaveAnswers`, `BuildSummary`.
 * **Uprawnienia (`Permissions`):**
@@ -93,7 +92,7 @@ W systemie wyodrębniono **7 wyspecjalizowanych ról**, z których każda posiad
   * *Liveness:* `QuestionnaireHandler = (QuestionnaireTask | SummaryTask)^ω`
   * *Safety:* Brak odpowiedzi lub odmowa skutkuje zapisem wyłącznie statusu i metadanych (bez domyślnych deklaracji o treningu); podsumowanie wynika wyłącznie z historii ankiet w zadanym zakresie.
 
-#### 7. `INTEGRATIONSHANDLER`
+##### 7. `INTEGRATIONSHANDLER`
 * **Opis:** Zarządza połączeniami z zewnętrznymi aplikacjami i urządzeniami sportowymi (np. Strava, Google Fit, Smartwatch), synchronizuje nowe dane treningowe oraz informuje o dodaniu lub usunięciu integracji.
 * **Protokoły i aktywności:** `IntegrationChanged`, `IntegrationsRequest`, `IntegrationsResponse`, `CheckIntegrations`, `SaveIntegrationData`, `ReadIntegrations`.
 * **Uprawnienia (`Permissions`):**
@@ -105,21 +104,21 @@ W systemie wyodrębniono **7 wyspecjalizowanych ról**, z których każda posiad
 
 ---
 
-![model-rol](faza-analizy/model-rol.drawio.svg)
+![model-rol](./raport_b/faza-analizy/model-rol.drawio.svg)
 
 ---
 
-### 3.2. Model Interakcji
+#### 3.2. Model Interakcji
 
 ---
 
-![model-interakcji](faza-analizy/model-interakcji.drawio.svg)
+![model-interakcji](./raport_b/faza-analizy/model-interakcji.drawio.svg)
 
 ---
 
-## 4. Faza Projektowania
+### 4. Faza Projektowania
 
-### 4.1. Model Agentów
+#### 4.1. Model Agentów
 
 W procesie mapowania ról na typy agentów zastosowano dekompozycję 1:1 dla głównych komponentów logicznych oraz agregację trzech ról odpowiedzialnych za źródła danych użytkownika w jednego wyspecjalizowanego agenta domenowego (`UserDataAgent`):
 
@@ -133,15 +132,15 @@ W procesie mapowania ról na typy agentów zastosowano dekompozycję 1:1 dla gł
 
 ---
 
-![model-agentow](faza-projektowania/model-agentow.drawio.svg)
+![model-agentow](./raport_b/faza-projektowania/model-agentow.drawio.svg)
 
 ---
 
-### 4.2. Model Usług
+#### 4.2. Model Usług
 
 Poniżej zestawiono kluczowe usługi udostępniane przez poszczególne typy agentów wraz z ich warunkami wstępnymi (*Pre-conditions*) i końcowymi (*Post-conditions*):
 
-#### A. `CoordinatorAgent` (rola `Coordinator`)
+##### A. `CoordinatorAgent` (rola `Coordinator`)
 * **`receive change notification` (★):** Ciągły nasłuch zdarzeń `dataChangeInfo ∨ calendarChange`; generuje `changeEvent ≠ NULL`.
 * **`collect user and sport state`:** Pobiera aktualny stan `userKnowledge` oraz `sportKnowledgeResponse` po wykryciu zmiany.
 * **`analyze user state`:** Analizuje zgromadzone dane (opcjonalnie z `questionnaireSummary`) i wyznacza `nextAction ∈ {generatePlan, generateQuestionnaire, none}`.
@@ -151,46 +150,46 @@ Poniżej zestawiono kluczowe usługi udostępniane przez poszczególne typy agen
 * **`request questionnaire` / `request questionnaire summary`:** Zleca ankietę (okresową lub po odrzuceniu planu) albo pobiera podsumowanie historyczne.
 * **`inform user`:** Powiadamia użytkownika o braku możliwości ułożenia planu, błędzie zapisu lub zakończeniu obsługi ankiety.
 
-#### B. `PlannerAgent` (rola `Planner`)
+##### B. `PlannerAgent` (rola `Planner`)
 * **`produce training plan` (★):** Główna usługa orkiestrująca sprawdzenie konieczności zmiany planu i jego wygenerowanie (`isPlanSafe ∧ isPlanPossible`).
 * **`check plan changed`:** Weryfikuje, czy zmiana wiedzy o użytkowniku wymaga modyfikacji obecnego planu (jeśli `userPlan = NULL`, zmiana jest zawsze wymagana).
 * **`generate plan`:** Tworzy harmonogram treningów na podstawie `userKnowledge`, `sportKnowledgeResponse` oraz `freeTime` z kalendarza.
 
-#### C. `QuestionnaireAgent` (rola `QuestionnaireHandler`)
+##### C. `QuestionnaireAgent` (rola `QuestionnaireHandler`)
 * **`run questionnaire` (★):** Obsługuje pełny cykl pojedynczej ankiety (`prepare`, `conduct`, `validate`, `save`).
 * **`provide questionnaire summary` (★):** Agreguje `questionnaireHistory` w zadanym `summaryScope` z jawnym wskazaniem brakujących danych.
 * **`check questionnaire due` (⏱):** Cyklicznie sprawdza harmonogram ankiet okresowych (jeden termin uruchamia dokładnie jedną ankietę).
 * **`prepare` / `conduct` / `validate` / `save answers`:** Przygotowuje pytania, prowadzi interakcję przez UI, waliduje poprawność danych i zapisuje je z pochodzeniem `"ankieta"` bez nadpisywania danych z integracji.
 
-#### D. `SportKnowledgeAgent` (rola `SportKnowledgeCollector`)
+##### D. `SportKnowledgeAgent` (rola `SportKnowledgeCollector`)
 * **`provide sport knowledge` (★):** Zwraca odpowiedź dotyczącą dyscypliny i celu wraz ze statusem (`ok`, `insufficient`, `error`) i ograniczeniami.
 * **`determine missing information`:** Ocenia kompletność lokalnej bazy wiedzy (`sufficient`, `insufficient`, `outdated`).
 * **`search sources` / `evaluate sources` / `update knowledge`:** Przeszukuje źródła zewnętrzne, weryfikuje autorstwo i aktualność materiałów oraz aktualizuje bazę `sportKnowledge`.
 
-#### E. `UserDataAgent` (role: `UserDataCollector`, `IntegrationsHandler`, `CalendarManager`)
+##### E. `UserDataAgent` (role: `UserDataCollector`, `IntegrationsHandler`, `CalendarManager`)
 * **`provide user knowledge` (★) / `check if data changed` (⏱):** Udostępnia dane użytkownika oraz cyklicznie monitoruje zmiany w bazach `workoutData` i `userData`.
 * **`provide integrations` / `check integrations` (⏱) / `save integration data`:** Synchronizuje dane z zewnętrznych API (Strava, Google Fit, Smartwatch), waliduje je i zapisuje bez duplikatów.
 * **`provide free time` (★) / `check if calendar changed` (⏱) / `save plan to calendar` (★):** Odczytuje kalendarz użytkownika, oblicza wolne okna czasowe i zapisuje zaakceptowany plan treningowy przy braku kolizji terminów.
 
 ---
 
-![model-uslug](faza-projektowania/model-uslug.drawio.svg)
+![model-uslug](./raport_b/faza-projektowania/model-uslug.drawio.svg)
 
 ---
 
-### 4.3. Model Znajomości
+#### 4.3. Model Znajomości
 
 ---
 
-![model-znajomosci](faza-projektowania/model-znajomosci.drawio.svg)
+![model-znajomosci](./raport_b/faza-projektowania/model-znajomosci.drawio.svg)
 
 ---
 
-## 5. Modelowanie Procesów Biznesowych (BPMN)
+### 5. Modelowanie Procesów Biznesowych (BPMN)
 
 Diagram BPMN odwzorowuje dynamiczne zachowanie systemu w podziale na **5 basenów (*Pools*)** odpowiadających zdefiniowanym typom agentów, przy czym basen `UserDataAgent` został podzielony na **3 tory (*Lanes*)** dla poszczególnych ról wewnętrznych (`UserDataCollector`, `IntegrationsHandler`, `CalendarManager`).
 
-### 5.1. Główne przepływy procesów na diagramie BPMN
+#### 5.1. Główne przepływy procesów na diagramie BPMN
 
 1. **Pętla monitorowania i synchronizacji danych (`UserDataAgent`):**
    * *Tor `IntegrationsHandler`:* Zdarzenie czasowe (*Timer Start Event*) cyklicznie uruchamia zadanie `CheckIntegrations` łączące się z zewnętrznymi API (Strava, Google Fit, Smartwatch). W przypadku wykrycia nowych danych następuje ich walidacja (`integrationDataValid?`) i zapis do bazy `trainingData` (`SaveIntegrationData`), a przy zmianie stanu połączenia wysyłany jest komunikat `IntegrationChanged`.
@@ -221,6 +220,6 @@ Diagram BPMN odwzorowuje dynamiczne zachowanie systemu w podziale na **5 basenó
 
 ---
 
-![bpmn](faza-projektowania/bpmn.drawio.svg)
+![bpmn](./raport_b/faza-projektowania/bpmn.drawio.svg)
 
 ---

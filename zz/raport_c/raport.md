@@ -1,12 +1,12 @@
-# Inteligentny Asystent Treningowy – implementacja
+## Raport C: implementacja
 
-## Wstęp
+### Wstęp
 
 System zaimplementowano w języku Python z użyciem biblioteki LangGraph i modelu Gemini. LangGraph działa podobnie do maszyny stanów: węzły, czyli fragmenty kodu, modyfikują wspólny stan, a krawędzie określają, który węzeł wykonać jako następny. Z tego powodu architektura różni się od opisanej w raporcie B. W zrealizowanym grafie nie ma osobnych agentów. Ich zadania przejęły węzły, a zamiast przesyłania wiadomości użyto krawędzi grafu, wspólnego stanu i magazynu danych.
 
-## Architektura systemu
+### Architektura systemu
 
-### Zastosowanie LangGraph
+#### Zastosowanie LangGraph
 
 Wykorzystano następujące elementy biblioteki:
 
@@ -16,9 +16,9 @@ Wykorzystano następujące elementy biblioteki:
 - narzędzia (`ToolNode`), po które model sięga, gdy potrzebuje dodatkowych danych,
 - magazyn danych (`store`) wspólny dla wielu sesji.
 
-### Podział na węzły
+#### Podział na węzły
 
-![Schemat grafu](graf.png)
+![Schemat grafu](./raport_c/graf.png)
 
 _Schemat grafu. Linia przerywana oznacza narzędzia (`ToolNode`) wywoływane wewnątrz węzła._
 
@@ -32,7 +32,7 @@ _Schemat grafu. Linia przerywana oznacza narzędzia (`ToolNode`) wywoływane wew
 | Tworzenie planu    | Tworzy plan treningowy wraz z uzasadnieniem i źródłami.       | `PlannerAgent`, `SportKnowledgeAgent` |
 | Zapis treningu     | Zamienia opis treningu na uporządkowany zapis.                | `UserDataAgent`                       |
 
-### Dane w Store
+#### Dane w Store
 
 | Dane                | Zawartość                                                                                                  | Kiedy są zapisywane                               |
 | ------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
@@ -44,7 +44,7 @@ _Schemat grafu. Linia przerywana oznacza narzędzia (`ToolNode`) wywoływane wew
 
 Baza wiedzy jest wspólna, pozostałe dane są osobne dla każdego użytkownika.
 
-### Mechanizm RAG
+#### Mechanizm RAG
 
 Do przechowywania wiedzy pozyskanej z internetu wykorzystano wspólną bazę LangGraph Store. Model planujący najpierw przeszukuje bazę narzędziem `search_knowledge`, a gdy zapisane informacje są niewystarczające, wykonuje nowe wyszukiwanie Google za pomocą narzędzia `search_web`. Wyszukiwanie realizuje model Gemini z wbudowaną funkcją Google Search. Nie pobiera całych stron; z metadanych odpowiedzi i cytowań wyodrębnia tytuł, adres źródła oraz wnioski wynikające z danego źródła.
 
@@ -52,11 +52,11 @@ Model sam formułuje zapytania i decyduje, które wyszukania są potrzebne. Wyni
 
 Embeddingi tworzy model `gemini-embedding-001`. Osobne embeddingi są generowane dla tytułu, wniosków, tematu i dyscypliny, a wyników wyszukiwania dokonuje się przez semantyczne porównanie zapytań z polami wpisów. Wyniki o zbyt niskim podobieństwie są odrzucane według konfigurowalnego progu. Stare wpisy są usuwane, a liczba przechowywanych źródeł jest ograniczana. Czasy retencji, rozmiar bazy, limit liczby wyników oraz zakres wyników wyszukiwania internetowego są konfigurowalne.
 
-## Scenariusze działania
+### Scenariusze działania
 
 Nowy użytkownik wypełnia ankietę o dyscyplinie, poziomie, liczbie dni treningowych i celu, na podstawie której powstaje pierwszy plan. Użytkownik może też zgłosić zmianę, np. „mogę trenować tylko dwa razy w tygodniu”. Jest ona wtedy zapisywana jako uwaga, a poprzedni plan jest poprawiany.
 
-### Zgłoszenie treningu
+#### Zgłoszenie treningu
 
 Użytkownik opisuje trening lub wkleja dane z aplikacji. Trening jest zapisywany w uporządkowanej formie, a jeśli nie podano daty, przyjmowany jest czas zgłoszenia. Następnie porównuje się go z ostatnim zaakceptowanym planem, w razie potrzeby sprawdzając też starsze treningi.
 
@@ -66,11 +66,11 @@ Użytkownik opisuje trening lub wkleja dane z aplikacji. Trening jest zapisywany
 | Brak odstępstwa lub małe, np. jeden krótszy trening                                  | Ocena jest zapisywana, plan pozostaje bez zmian. |
 | Istotne odstępstwo (średnie lub duże), np. kontuzja lub seria opuszczonych treningów | Przyczyna jest zapisywana, plan jest poprawiany. |
 
-### Tworzenie i akceptacja planu
+#### Tworzenie i akceptacja planu
 
 Jeśli brakuje informacji o użytkowniku, powstaje szkic, a system zadaje dodatkowe pytania, np. o kontuzje lub sprzęt. Użytkownik może odpowiedzieć albo od razu zaakceptować szkic. Liczba rund pytań jest ograniczona (konfigurowalnie), po czym powstaje gotowy plan z opisem przyjętych założeń. Gotowy plan można zaakceptować lub odrzucić z podaniem powodu, który jest uwzględniany w kolejnej wersji.
 
-## Interfejs użytkownika
+### Interfejs użytkownika
 
 Zaimplementowano interfejs tekstowy w terminalu. Przy uruchomieniu można podać nazwę profilu, domyślnie jest to nazwa konta systemowego. Nowy użytkownik wypełnia ankietę, a powracający przechodzi od razu do menu. Trening można opisać własnymi słowami lub wkleić dane z aplikacji sportowej. Plan wyświetlany jest jako lista treningów w tygodniu z podsumowaniem, uzasadnieniem i źródłami.
 
@@ -89,6 +89,6 @@ What next?
 (empty line to quit) >
 ```
 
-## Plany rozwoju
+### Plany rozwoju
 
 W kolejnych etapach planowana jest integracja z kalendarzem i aplikacjami sportowymi oraz poprawienie interfejsu użytkownika.
