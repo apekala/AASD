@@ -19,12 +19,12 @@
 
 <div style="page-break-after: always;"></div>
 
+:[Raport C](./raport_c/raport.md)
+
+<div style="page-break-after: always;"></div>
+
 :[Raport A](./raport_a/raport.md)
 
 <div style="page-break-after: always;"></div>
 
 :[Raport B](./raport_b/raport.md)
-
-<div style="page-break-after: always;"></div>
-
-:[Raport C](./raport_c/raport.md)

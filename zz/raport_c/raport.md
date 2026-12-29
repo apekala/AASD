@@ -2,13 +2,13 @@
 
 ### Wstęp
 
-System zaimplementowano w języku Python z użyciem biblioteki LangGraph i modelu Gemini. LangGraph działa podobnie do maszyny stanów: węzły, czyli fragmenty kodu, modyfikują wspólny stan, a krawędzie określają, który węzeł wykonać jako następny. Z tego powodu architektura różni się od opisanej w raporcie B. W zrealizowanym grafie nie ma osobnych agentów. Ich zadania przejęły węzły, a zamiast przesyłania wiadomości użyto krawędzi grafu, wspólnego stanu i magazynu danych.
+System zaimplementowano w języku Python z użyciem biblioteki LangGraph i modelu LLM Gogole Gemini. Działanie LangGraph można opisać na przykładzie maszyny stanów: węzły, czyli fragmenty kodu, modyfikują wspólny stan, a krawędzie określają, który węzeł środowisko ma wykonać jako następny. Z tego powodu architektura różni się od opisanej w raporcie B. W zrealizowanym grafie nie ma osobnych agentów – ich zadania przejęły węzły, a zamiast przesyłania wiadomości użyto krawędzi grafu, wspólnego stanu i magazynu danych.
 
 ### Architektura systemu
 
 #### Zastosowanie LangGraph
 
-Wykorzystano następujące elementy biblioteki:
+Wykorzystano następujące elementy biblioteki LangGraph:
 
 - wspólny stan z danymi bieżącej sesji,
 - krawędzie warunkowe do wyboru dalszej drogi,
@@ -22,15 +22,15 @@ Wykorzystano następujące elementy biblioteki:
 
 _Schemat grafu. Linia przerywana oznacza narzędzia (`ToolNode`) wywoływane wewnątrz węzła._
 
-| Węzeł              | Zadanie                                                       | Agent z raportu B                     |
-| ------------------ | ------------------------------------------------------------- | ------------------------------------- |
-| Zapis zmiany       | Zapisuje zmianę celu lub ograniczeń podaną przez użytkownika. | `CoordinatorAgent`                    |
-| Akceptacja planu   | Przedstawia gotowy plan i pyta o decyzję.                     | `CoordinatorAgent`                    |
-| Ocena treningu     | Porównuje trening z planem i ocenia odstępstwo.               | `CoordinatorAgent`                    |
-| Ankieta początkowa | Pyta o dyscyplinę, poziom, dostępność i cel.                  | `QuestionnaireAgent`                  |
-| Dodatkowe pytania  | Przygotowuje pytania o brakujące informacje.                  | `QuestionnaireAgent`                  |
-| Tworzenie planu    | Tworzy plan treningowy wraz z uzasadnieniem i źródłami.       | `PlannerAgent`, `SportKnowledgeAgent` |
-| Zapis treningu     | Zamienia opis treningu na uporządkowany zapis.                | `UserDataAgent`                       |
+| Węzeł              | Zadanie                                                                | Agent z raportu B                     |
+| ------------------ | ---------------------------------------------------------------------- | ------------------------------------- |
+| Zapis zmiany       | Zapisuje zmianę celu lub ograniczeń podane przez użytkownika.          | `CoordinatorAgent`                    |
+| Akceptacja planu   | Przedstawia użytkownikowi gotowy plan i pyta o decyzję.                | `CoordinatorAgent`                    |
+| Ocena treningu     | Porównuje trening z planem i ocenia odstępstwo.                        | `CoordinatorAgent`                    |
+| Ankieta początkowa | Pyta użytkownika o dyscyplinę, poziom, dostępność i cel.               | `QuestionnaireAgent`                  |
+| Dodatkowe pytania  | Przygotowuje pytania o brakujące informacje do zadania użytkownikowi.  | `QuestionnaireAgent`                  |
+| Tworzenie planu    | Tworzy plan treningowy wraz z uzasadnieniem i źródłami.                | `PlannerAgent`, `SportKnowledgeAgent` |
+| Zapis treningu     | Zamienia opis treningu na uporządkowany zapis.                         | `UserDataAgent`                       |
 
 #### Dane w Store
 
@@ -42,7 +42,7 @@ _Schemat grafu. Linia przerywana oznacza narzędzia (`ToolNode`) wywoływane wew
 | Treningi            | Data, rodzaj aktywności, podsumowanie, wyniki liczbowe, źródło danych, oryginalny opis i ocena odstępstwa. | Po zgłoszeniu treningu.                           |
 | Baza wiedzy         | Tytuł i adres źródła, najważniejsze wnioski, temat wyszukiwania i dyscyplina.                              | Po wyszukiwaniu w internecie.                     |
 
-Baza wiedzy jest wspólna, pozostałe dane są osobne dla każdego użytkownika.
+Baza wiedzy jest wspólna dla całego systemu, pozostałe dane są osobne dla każdego użytkownika.
 
 #### Mechanizm RAG
 
@@ -54,11 +54,11 @@ Embeddingi tworzy model `gemini-embedding-001`. Osobne embeddingi są generowane
 
 ### Scenariusze działania
 
-Nowy użytkownik wypełnia ankietę o dyscyplinie, poziomie, liczbie dni treningowych i celu, na podstawie której powstaje pierwszy plan. Użytkownik może też zgłosić zmianę, np. „mogę trenować tylko dwa razy w tygodniu”. Jest ona wtedy zapisywana jako uwaga, a poprzedni plan jest poprawiany.
+Każdy ze scenariuszy zaczyna się w jednakowy sposób: nowy użytkownik wypełnia ankietę o dyscyplinie sportowej, aktualnym swoim poziomie zaawansowania w tej dyscyplinie, liczbie dni treningowych i swoim celu treningowym, na podstawie której powstaje pierwszy plan. Użytkownik może też zgłosić zmianę, np. „mogę trenować tylko dwa razy w tygodniu”. Jest ona wtedy zapisywana jako uwaga, a poprzedni plan jest poprawiany.
 
 #### Zgłoszenie treningu
 
-Użytkownik opisuje trening lub wkleja dane z aplikacji. Trening jest zapisywany w uporządkowanej formie, a jeśli nie podano daty, przyjmowany jest czas zgłoszenia. Następnie porównuje się go z ostatnim zaakceptowanym planem, w razie potrzeby sprawdzając też starsze treningi.
+Użytkownik opisuje odbyty trening lub wkleja informacje o nim pobrane z aplikacji treningowej. Trening jest zapisywany w uporządkowanej formie, a jeśli nie podano daty, przyjmowany jest czas zgłoszenia. Następnie porównuje się go z ostatnim zaakceptowanym planem, w razie potrzeby sprawdzając też starsze treningi.
 
 | Sytuacja                                                                             | Działanie systemu                                |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------ |
@@ -68,7 +68,7 @@ Użytkownik opisuje trening lub wkleja dane z aplikacji. Trening jest zapisywany
 
 #### Tworzenie i akceptacja planu
 
-Jeśli brakuje informacji o użytkowniku, powstaje szkic, a system zadaje dodatkowe pytania, np. o kontuzje lub sprzęt. Użytkownik może odpowiedzieć albo od razu zaakceptować szkic. Liczba rund pytań jest ograniczona (konfigurowalnie), po czym powstaje gotowy plan z opisem przyjętych założeń. Gotowy plan można zaakceptować lub odrzucić z podaniem powodu, który jest uwzględniany w kolejnej wersji.
+Jeśli brakuje informacji o użytkowniku, powstaje tylko szkic planu, a system zadaje dodatkowe pytania, np. o niedawne kontuzje użytkownika lub posiadany sprzęt. Użytkownik może odpowiedzieć lub od razu zaakceptować zaprezentowany szkic. Liczba rund pytań jest ograniczona (do konfigurowalnej ilości). Po przedyskutowaniu szkicu z użytkownikiem, powstaje gotowy plan z opisem przyjętych założeń. Gotowy plan można zaakceptować lub odrzucić z podaniem powodu, który jest uwzględniany w kolejnej wersji planu.
 
 ### Interfejs użytkownika
 
@@ -89,6 +89,29 @@ What next?
 (empty line to quit) >
 ```
 
+#### Przykładowe działanie systemu
+Jak wspomniano, nowy użytkownik podczas pierwszej konfiguracji systemu podaje odpowiedzi na 4 główne pytania: rodzaj sportu, aktualny poziom zaawansowania w tym sporcie, ilość dni, które może poświęcić na trening w ciągu tygodnia oraz główny cel treningów. Na podstawie tych danych, system generuje szkic treningu oraz jego uzasadnienie. Następnie, system dopytuje, w zależności od sportu, o dodatkowe informacje, jak np. sprzęt treningowy, który użytkownik posiada, jego stan zdrowia fizycznego, oraz preferowane dni treningów. Po kolejnych rundach pytań system dopytuje o niekompletne informacje. W tym przypadku jest to dopytanie o wspomniany przez użytkownika uraz kolana. Na koniec, po przedstawieniu ostatecznego (po dopytaniu o szczegóły) szkicu planu, użytkownik pytany jest o akceptację planu.
+
+![1](./raport_c/przyklady-dzialania/newuser-1.png)
+_Przykład działania systemu - nowy użytkownik, konfiguracja wstępna._
+
+![2](./raport_c/przyklady-dzialania/newuser-2.png)
+_Utworzenie szkicu planu treningowego._
+
+![3](./raport_c/przyklady-dzialania/newuser-3.png)
+_Dopytywanie o szczegóły._
+
+![4](./raport_c/przyklady-dzialania/newuser-4.png)
+_Dopytywanie o szczegóły, c.d._
+
+Dla użytkownika z już wykreowanym planem, dostępne są dwie opcje dalszego działania: zmiana celu lub ograniczeń trwningów (czasowych lub zdrowotnych) oraz zarejestrowanie odbytego treningu. Po podaniu nowego ograniczenia, system zadaje dodatkowe pytania (jeśli potrzebne) i przechodzi do generowania nowej wersji planu treningu z ich uwzględnieniem. Zmodyfikowany plan, jak poprzednio, użytkownik może zaakceptować lub odrzucić w celu jego ponownego wygenerowania.
+
+![5](./raport_c/przyklady-dzialania/sprainedankleuser-1.png)
+_Podanie ograniczenia w wykonywaniu treningów - zwichnięta kostka._
+
+![6](./raport_c/przyklady-dzialania/sprainedankleuser-2.png)
+_Dopytywanie o szczegóły ograniczenia w planie i generacja następnej wersji planu._
+
 ### Plany rozwoju
 
-W kolejnych etapach planowana jest integracja z kalendarzem i aplikacjami sportowymi oraz poprawienie interfejsu użytkownika.
+W kolejnych etapach planowana jest integracja z kalendarzem i aplikacjami sportowymi oraz utworzenie graficznego interfejsu użytkownika.
