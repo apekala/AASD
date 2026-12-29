@@ -6,12 +6,20 @@ MODEL_NAME = "gemini-3.8-flash"
 # Embedding model
 EMBEDDING_MODEL_NAME = "gemini-embedding-001"
 
+# Default and maximum number of stored knowledge items returned by search_knowledge.
+KNOWLEDGE_RESULTS = 5
+MAX_KNOWLEDGE_RESULTS = 10
+
 # Maximum number of web sources kept from one search_web call.
 MAX_WEB_SOURCES = 6
 
-# Maximum number of times the planner may ask for research or user info before it
-# has to deliver a final plan. Reset at the start of every follow_up run.
+# Maximum number of times the planner can ask for user information before it must
+# return a final plan. Reset at the start of each follow_up run.
 MAX_GAP_ROUNDS = 3
+
+# Maximum graph steps of the planner tool loop (2 steps per tool round).
+# Reaching this limit raises GraphRecursionError.
+PLANNER_RECURSION_LIMIT = 11
 
 # Number of most recent trainings the training assessor sees by default.
 RECENT_TRAININGS = 10

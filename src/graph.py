@@ -3,28 +3,27 @@ from langgraph.graph import START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.base import IndexConfig
 from langgraph.store.memory import InMemoryStore
-from src.embeddings import embed_texts
 
+from src.embeddings import embed_texts
 from src.nodes.coordinator import apply_user_update, route_run
 from src.nodes.interviewer import ask_followup_poll, ask_initial_poll, ask_plan_review
 from src.nodes.planner import create_plan
-from src.nodes.researcher import search_web
 from src.nodes.training import assess_training, register_training
 from src.state import AppState
 
 
 def _builder() -> StateGraph:
-    """Wires the nodes. `route_run` picks the entry node; after that each node routes itself.
+    """Connect the graph nodes. `route_run` selects the entry node; other nodes route themselves.
 
     Flow:
         first_run          -> ask_initial_poll  -> create_plan
         follow_up          -> apply_user_update -> create_plan
         register_training  -> register_training -> assess_training -> END | create_plan
-        create_plan        -> search_web | ask_followup_poll (both return to create_plan)
+        create_plan        -> ask_followup_poll (returns to create_plan)
                               | ask_plan_review | END (draft accepted)
         ask_plan_review    -> END (accepted) | create_plan (rejected)
 
-    Single-exit nodes use the fixed edges below; the others return `Command(goto=...)`.
+    Single-exit nodes use fixed edges below; other nodes return `Command(goto=...)`.
     """
     builder = StateGraph(AppState)
     builder.add_node("ask_initial_poll", ask_initial_poll)
@@ -32,14 +31,12 @@ def _builder() -> StateGraph:
     builder.add_node("ask_followup_poll", ask_followup_poll)
     builder.add_node("ask_plan_review", ask_plan_review)
     builder.add_node("create_plan", create_plan)
-    builder.add_node("search_web", search_web)
     builder.add_node("register_training", register_training)
     builder.add_node("assess_training", assess_training)
     builder.add_conditional_edges(START, route_run)
     builder.add_edge("ask_initial_poll", "create_plan")
     builder.add_edge("apply_user_update", "create_plan")
     builder.add_edge("ask_followup_poll", "create_plan")
-    builder.add_edge("search_web", "create_plan")
     builder.add_edge("register_training", "assess_training")
     return builder
 

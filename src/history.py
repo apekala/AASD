@@ -16,6 +16,7 @@ from typing import TypedDict, cast
 from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore, Item
 
+from src.config import KNOWLEDGE_RESULTS
 from src.state import Plan, Source
 from src.training_models import TrainingDiagnosis, TrainingRecord
 
@@ -31,17 +32,14 @@ _KNOWLEDGE_NAMESPACE = ("shared", "knowledge")
 _PAGE_SIZE = 100
 # Knowledge older than this is deleted, based on the store item's `updated_at`.
 _KNOWLEDGE_TTL = timedelta(days=180)
-# Maximum number of non-expired shared knowledge items retained.
+# Maximum number of non-expired shared knowledge items kept in the store.
 _MAX_KNOWLEDGE_ITEMS = 500
-# Default number of semantically relevant sources returned to the planner.
-_KNOWLEDGE_RESULTS = 5
 
 
 class History(TypedDict):
     user_facts: dict[str, str]
     accepted_plans: list[Plan]
     feedback: list[str]
-    knowledge: list[Source]
 
 
 def user_id_from(config: RunnableConfig) -> str:
@@ -93,7 +91,6 @@ def load_history(store: BaseStore, user_id: str) -> History:
         },
         "accepted_plans": cast(list[Plan], _log_values(store, _namespace(user_id, _PLANS))),
         "feedback": [entry["text"] for entry in _log_values(store, _namespace(user_id, _FEEDBACK))],
-        "knowledge": [],
     }
 
 
@@ -157,14 +154,14 @@ def save_knowledge(
 
 
 def load_knowledge(
-    store: BaseStore, query: str, limit: int = _KNOWLEDGE_RESULTS
+    store: BaseStore, query: str, limit: int = KNOWLEDGE_RESULTS
 ) -> list[Source]:
-    """Return the most relevant, unexpired shared research sources.
+    """Return matching, non-expired shared research sources.
 
     Args:
-        store: Store containing shared knowledge.
-        query: Text embedded and matched against indexed source fields.
-        limit: Maximum number of results; defaults to `_KNOWLEDGE_RESULTS`.
+        store: Store that keeps shared knowledge.
+        query: Text matched against indexed source fields.
+        limit: Maximum number of results; default is `KNOWLEDGE_RESULTS`.
     """
     now = datetime.now(UTC)
     _prune_knowledge(store, now)
@@ -172,17 +169,10 @@ def load_knowledge(
         return []
 
     results = store.search(_KNOWLEDGE_NAMESPACE, query=query, limit=limit)
-    sources: list[Source] = []
-    for item in results:
-        sources.append(
-            cast(
-                Source,
-                {key: item.value[key] for key in ("title", "url", "takeaway")},
-            )
-        )
-        if len(sources) == limit:
-            break
-    return sources
+    return [
+        cast(Source, {key: item.value[key] for key in ("title", "url", "takeaway")})
+        for item in results
+    ]
 
 
 def _prune_knowledge(store: BaseStore, now: datetime) -> None:

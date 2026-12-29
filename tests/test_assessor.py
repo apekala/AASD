@@ -5,9 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import AIMessage
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 from langgraph.store.memory import InMemoryStore
@@ -22,28 +20,10 @@ from src.nodes import assessor
 from src.nodes.training import assess_training
 from src.state import AppState, Plan
 from src.training_models import TrainingRecord
+from fakes import ScriptedChat, tool_messages
 
 USER = "tester"
 CURRENT_ID = "current"
-
-
-class ScriptedChat(BaseChatModel):
-    """Returns the scripted messages in order (the last one repeats) and records its inputs."""
-
-    script: list[AIMessage]
-    seen: list[list[BaseMessage]] = []
-    calls: int = 0
-
-    @property
-    def _llm_type(self) -> str:
-        return "scripted"
-
-    def _generate(self, messages: list[BaseMessage], stop=None, run_manager=None, **kwargs: Any) -> ChatResult:
-        self.seen.append(list(messages))
-        # A fresh id per reply: `add_messages` replaces a message that has a known id.
-        reply = self.script[min(self.calls, len(self.script) - 1)].model_copy(update={"id": None})
-        self.calls += 1
-        return ChatResult(generations=[ChatGeneration(message=reply)])
 
 
 def tool_call(call_id: str, before: str, count: int = 5) -> dict[str, Any]:
@@ -109,11 +89,6 @@ def run_assess(store: InMemoryStore, monkeypatch: pytest.MonkeyPatch, model: Scr
     return graph.invoke(
         {"training_id": CURRENT_ID}, {"configurable": {"user_id": USER, "thread_id": "t"}}
     )
-
-
-def tool_messages(model: ScriptedChat) -> list[str]:
-    """Contents of the tool messages the model saw on its last call."""
-    return [str(m.content) for m in model.seen[-1] if m.type == "tool"]
 
 
 def test_no_tool_use(store: InMemoryStore, monkeypatch: pytest.MonkeyPatch) -> None:
