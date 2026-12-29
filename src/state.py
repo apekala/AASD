@@ -72,7 +72,6 @@ class AppState(TypedDict, total=False):
     research_requests: list[str]  # latest planner output, read by search_web
     pending_interaction: Interaction | None  # follow-up poll, asked by create_plan
     gap_rounds: int  # incremented whenever the planner asks for research or user info
-    emergency_notice: str | None
     # Human-readable trace of what each node did.
     log: Annotated[list[str], add]
 
@@ -84,5 +83,4 @@ def planning_round_reset() -> AppState:
         "gap_rounds": 0,
         "information_gaps": [],
         "research_requests": [],
-        "emergency_notice": None,
     }
