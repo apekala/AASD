@@ -16,7 +16,7 @@ Topology (generated, see [Graph drawing](#graph-drawing)): ![graph](../out/graph
 | Planner | `create_plan` | Writes the plan and decides what is missing. Asks a pending follow-up poll first. | yes | user facts, relevant knowledge, feedback, previous plan | LangGraph Store semantic search | plan, research requests, user gaps |
 | Researcher | `search_web` | Researches the planner's requests and saves sources as knowledge. | yes | research requests + user facts | Gemini built-in Google Search | free-text summary; sources are taken from grounding metadata |
 | Training analyst | `register_training` | Turns any raw text (free text, JSON, CSV) into a stored training record. | yes | raw report + receive time | none | date, activity, summary, metrics |
-| Training analyst | `assess_training` | Diagnoses the training against the last accepted plan (severity `none`…`major`). Runs a LangChain agent (`create_agent`) inside the node: the agent calls `read_older_trainings` as often as it wants (also several at once) and ends by calling `SubmitDiagnosis`. | yes | user facts, accepted plan, new training, `RECENT_TRAININGS` newest trainings with earlier diagnoses | `read_older_trainings(before, count)` | `read_older_trainings` calls, then severity + reason given by calling `SubmitDiagnosis` |
+| Training analyst | `assess_training` | Diagnoses the training against the last accepted plan (severity `none`…`major`). Runs the `assess_loop` subgraph (`src/nodes/assessor.py`): the LLM calls `read_older_trainings` as often as it wants (also several at once, run by a `ToolNode`) and ends by answering with the diagnosis as schema-constrained JSON. | yes | user facts, accepted plan, new training, `RECENT_TRAININGS` newest trainings with earlier diagnoses | `read_older_trainings(before, count)` | `read_older_trainings` calls, then severity + reason |
 
 "Structured output" means the LLM must answer in a fixed schema; it is not a tool the agent chooses to use.
 
@@ -61,7 +61,7 @@ The node returns a state update together with its next node.
 | `assess_training` | `create_plan` | severity ≥ `REPLAN_MIN_SEVERITY` (saved as feedback) |
 | `assess_training` | END | lower severity, or no accepted plan yet |
 
-Loop bound: after `MAX_GAP_ROUNDS` research/question rounds the planner is forced to return a final plan. The assessor's tool use is inside its node, not in the graph.
+Loop bound: after `MAX_GAP_ROUNDS` research/question rounds the planner is forced to return a final plan. The assessor's tool loop is the `assess_loop` subgraph, bounded by `ASSESS_RECURSION_LIMIT` (the run fails when reached). It runs inside `assess_training`, so it is not drawn in the main graph.
 
 ## Graph drawing
 

@@ -9,17 +9,14 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from langchain.agents import create_agent
-from langchain.agents.structured_output import ToolStrategy
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool, tool
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import END
 from langgraph.store.base import BaseStore
 from langgraph.types import Command
 from pydantic import BaseModel, Field, field_validator
 
-from src.config import MODEL_NAME, RECENT_TRAININGS, REPLAN_MIN_SEVERITY
+from src.config import ASSESS_RECURSION_LIMIT, MODEL_NAME, RECENT_TRAININGS, REPLAN_MIN_SEVERITY
 from src.history import (
     get_training,
     load_history,
@@ -29,6 +26,7 @@ from src.history import (
     save_training,
     user_id_from,
 )
+from src.nodes.assessor import assess_loop, format_training, parse_diagnosis
 from src.state import SEVERITY_ORDER, AppState, Plan, Severity, planning_round_reset
 from src.training_models import Metric, TrainingDiagnosis, TrainingRecord
 
@@ -46,26 +44,6 @@ REGISTER_SYSTEM_PROMPT = (
     "without the unit; value is a number, or a string when it is not a single number "
     "(e.g. '5x5 @ 80'); unit is empty when there is none.\n"
     "Use only what the report contains. Never invent or estimate values."
-)
-
-ASSESS_SYSTEM_PROMPT = (
-    "You are the training analyst of a training assistant. A new training was reported. "
-    "Judge whether it complies with the user's accepted training plan, using the "
-    "user's facts and their recent trainings (newest first, each with its earlier "
-    "diagnosis).\n"
-    "Finish by calling SubmitDiagnosis with:\n"
-    "- severity: none = the training matches the plan; minor = a small, isolated "
-    "deviation (e.g. one shorter or skipped session); moderate = a deviation that "
-    "makes the plan unrealistic or unsuitable if it continues (e.g. a repeated "
-    "pattern of missed sessions); major = a risk or a clear break from the plan (e.g. "
-    "an injury, a sharp overload, the plan no longer fits the user).\n"
-    "- reason: one or two sentences explaining the diagnosis. Mention the pattern in "
-    "the recent trainings when it matters.\n"
-    "If the trainings shown are not enough to see a pattern, call read_older_trainings "
-    "first; you may call it several times at once (e.g. for different periods). "
-    "Skip it when they are enough.\n"
-    "One planned session that the user did differently is not a reason for a high "
-    "severity on its own; a rest day or an extra easy session is usually fine."
 )
 
 _SEVERITY_RANK = {severity: rank for rank, severity in enumerate(SEVERITY_ORDER)}
@@ -95,13 +73,6 @@ class TrainingDraft(BaseModel):
         except ValueError:
             return None
         return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
-class SubmitDiagnosis(BaseModel):
-    """The final diagnosis of the new training. Call it once you have decided."""
-
-    severity: Severity = Field(description="How serious the deviation from the plan is.")
-    reason: str = Field(description="Short explanation of the diagnosis.")
 
 
 def _register_llm() -> Any:
@@ -145,22 +116,6 @@ def register_training(state: AppState, config: RunnableConfig, store: BaseStore)
     }
 
 
-def _format_training(record: TrainingRecord) -> str:
-    date = record.performed_at.isoformat()
-    if record.performed_at_estimated:
-        date += " (date estimated)"
-    line = f"- {date} [{record.activity}] {record.summary}"
-    if record.metrics:
-        metrics = ", ".join(
-            f"{name}={metric.value}{' ' + metric.unit if metric.unit else ''}"
-            for name, metric in record.metrics.items()
-        )
-        line += f"\n  metrics: {metrics}"
-    if record.diagnosis is not None:
-        line += f"\n  diagnosis: {record.diagnosis.severity} - {record.diagnosis.reason}"
-    return line
-
-
 def _build_assess_prompt(
     facts: dict[str, str],
     plan: Plan,
@@ -169,41 +124,14 @@ def _build_assess_prompt(
 ) -> str:
     facts_text = "\n".join(f"- {key}: {value}" for key, value in facts.items())
     sessions = "\n".join(f"  - {session}" for session in plan["sessions"])
-    history = "\n".join(_format_training(record) for record in shown)
+    history = "\n".join(format_training(record) for record in shown)
     return (
         f"User facts:\n{facts_text or '- (none)'}\n\n"
         f"Accepted plan (v{plan['version']}): {plan['summary']}\n{sessions}\n"
         f"Rationale: {plan['rationale']}\n\n"
-        f"New training:\n{_format_training(training)}\n\n"
+        f"New training:\n{format_training(training)}\n\n"
         f"Recent trainings, newest first:\n{history or '- (none)'}"
     )
-
-
-def _older_trainings_tool(store: BaseStore, user_id: str, exclude_id: str) -> BaseTool:
-    @tool
-    def read_older_trainings(before: str, count: int) -> str:
-        """Reads up to `count` trainings performed before `before`, newest first.
-
-        `before` is an ISO 8601 datetime, normally the date of the oldest training you have seen.
-        """
-        try:
-            cutoff = datetime.fromisoformat(before.strip())
-        except ValueError:
-            return f"'{before}' is not an ISO 8601 datetime."
-        if cutoff.tzinfo is None:
-            cutoff = cutoff.replace(tzinfo=UTC)
-        older = recent_trainings(
-            store,
-            user_id,
-            max(1, min(count, RECENT_TRAININGS)),
-            before=cutoff,
-            exclude_id=exclude_id,
-        )
-        if not older:
-            return "There are no older trainings."
-        return "\n".join(_format_training(record) for record in older)
-
-    return read_older_trainings
 
 
 def assess_training(
@@ -212,9 +140,9 @@ def assess_training(
     """Diagnoses the stored training against the user's last accepted plan.
 
     - No accepted plan yet -> stored only, END.
-    - A LangChain agent makes the diagnosis. It sees the RECENT_TRAININGS newest trainings
-      and may call `read_older_trainings` (several times, also in parallel) before it
-      answers with a `SubmitDiagnosis`. The agent runs the tool calls itself.
+    - The `assess_loop` subgraph (`assessor.py`) makes the diagnosis. The LLM sees the
+      RECENT_TRAININGS newest trainings and may call `read_older_trainings` (several
+      times, also in parallel) before it answers with a `Diagnosis`.
     - The diagnosis is saved on the training. From REPLAN_MIN_SEVERITY up it is also
       saved as feedback -> create_plan; otherwise -> END.
     The thread's plan is not used, since it may be an unreviewed draft.
@@ -234,24 +162,20 @@ def assess_training(
 
     training = get_training(store, user_id, training_id)
     recent = recent_trainings(store, user_id, RECENT_TRAININGS, exclude_id=training_id)
-    agent = create_agent(
-        ChatGoogleGenerativeAI(model=MODEL_NAME),
-        tools=[_older_trainings_tool(store, user_id, training_id)],
-        system_prompt=ASSESS_SYSTEM_PROMPT,
-        response_format=ToolStrategy(SubmitDiagnosis),
-    )
-    result = agent.invoke(
+    result = assess_loop.invoke(
         {
             "messages": [
                 (
                     "human",
                     _build_assess_prompt(history["user_facts"], plan, training, recent),
                 )
-            ]
-        }
+            ],
+            "training_id": training_id,
+        },
+        {**config, "recursion_limit": ASSESS_RECURSION_LIMIT},
     )
-    output: SubmitDiagnosis = result["structured_response"]
-    reads = sum(message.type == "tool" for message in result["messages"]) - 1
+    output = parse_diagnosis(result)
+    reads = sum(message.type == "tool" for message in result["messages"])
 
     diagnosis = TrainingDiagnosis(
         severity=output.severity, reason=output.reason, plan_version=plan["version"]

@@ -16,6 +16,10 @@ MAX_GAP_ROUNDS = 3
 # Number of most recent trainings the training assessor sees by default.
 RECENT_TRAININGS = 10
 
+# Maximum graph steps of the training assessor's tool loop (2 steps per tool round).
+# Reaching it raises GraphRecursionError.
+ASSESS_RECURSION_LIMIT = 11
+
 # Lowest diagnosis severity that makes the system plan again.
 REPLAN_MIN_SEVERITY: Severity = "moderate"
 
