@@ -25,7 +25,7 @@ class Plan(TypedDict):
     sessions: list[str]
     rationale: str
     sources: list[str]
-    # True while the planner still has open research requests or user questions.
+    # True while the planner has open user questions.
     is_draft: bool
 
 
@@ -69,20 +69,16 @@ class AppState(TypedDict, total=False):
     plan: Plan | None  # the plan of this thread; None before the first plan
     plan_accepted: bool | None  # None = not reviewed yet
     information_gaps: list[InformationGap]  # latest planner output, read by ask_followup_poll
-    research_requests: list[str]  # latest planner output, read by search_web
-    knowledge_query: str  # semantic query used to retrieve knowledge for this planning round
     pending_interaction: Interaction | None  # follow-up poll, asked by create_plan
-    gap_rounds: int  # incremented whenever the planner asks for research or user info
+    gap_rounds: int  # incremented when the planner asks for user information
     # Human-readable trace of what each node did.
     log: Annotated[list[str], add]
 
 
 def planning_round_reset() -> AppState:
-    """State update that starts a fresh planning round; history and the thread's plan stay."""
+    """Return a state update that starts a new planning round."""
     return {
         "plan_accepted": None,
         "gap_rounds": 0,
         "information_gaps": [],
-        "research_requests": [],
-        "knowledge_query": "",
     }

@@ -1,79 +1,116 @@
+"""Training planner: a tool-loop agent that searches knowledge and builds plans.
+
+`plan_loop` is a LangGraph tool loop compiled once. The LLM binds `search_knowledge`,
+`search_web`, and the JSON schema of `PlannerOutput`. It calls tools through a
+`ToolNode` and finishes with `PlannerOutput` JSON. `create_plan` runs the loop and
+routes to the next node.
+"""
+
+from functools import lru_cache
 from typing import Any, Literal
 
+from langchain.agents.structured_output import ProviderStrategy
+from langchain_core.messages import SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langgraph.graph import END
+from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.store.base import BaseStore
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 
-from src.config import MAX_GAP_ROUNDS, MODEL_NAME
-from src.history import History, load_history, load_knowledge, user_id_from
+from src.config import MAX_GAP_ROUNDS, MODEL_NAME, PLANNER_RECURSION_LIMIT
+from src.history import History, load_history, user_id_from
 from src.nodes.interviewer import ask_user
+from src.nodes.researcher import RESEARCH_TOOLS, search_knowledge, search_web
 from src.state import AppState, InformationGap, Plan
 
 PLANNER_SYSTEM_PROMPT = (
-    "You are a training planner. Create a safe, realistic weekly training plan for the "
-    "user, based strictly on the provided user facts and knowledge.\n\n"
-    "You may return up to three kinds of output:\n"
-    "- plan: the weekly plan. Omit it only if you cannot write even a rough draft.\n"
-    "- research_requests: topics to look up on the web. Request research when the "
-    "provided knowledge is insufficient to build a safe, well-founded plan.\n"
-    "- missing_user_info: personal information only the user can provide (injuries, "
-    "equipment, schedule, preferences). Never ask the user for something web research "
-    "can answer.\n"
-    "If you return research requests or missing user info, the plan is treated as a "
-    "draft and you will be called again with the results. Return a plan with no "
-    "requests and no missing info only when it is final.\n\n"
-    "Feedback items are listed in chronological order; when they conflict, the latest "
-    "one wins. If a previous plan is given, adjust it to address the feedback instead "
-    "of starting over."
+    "You are a training planner. "
+    "Make a safe, realistic weekly training plan from the user facts and tool results.\n\n"
+    "Knowledge search rules:\n"
+    "- Always call search_knowledge first to check stored facts before you call search_web.\n"
+    "- You can call search_knowledge more than once with focused queries.\n"
+    "- Call search_web only if search_knowledge does not give enough information for a safe plan.\n"
+    "- Put only source URLs from search_knowledge or search_web into plan.sources.\n\n"
+    "Output fields:\n"
+    "- plan: the weekly training plan. Omit plan only if you cannot write a rough draft.\n"
+    "- missing_user_info: personal details that only the user can give "
+    "(injuries, equipment, schedule, preferences). "
+    "Do not ask the user for training facts that search_knowledge or search_web can give.\n\n"
+    "If you return missing_user_info, the system marks the plan as a draft and calls you again with the answers. "
+    "Return a plan with empty missing_user_info only when the plan is final.\n\n"
+    "User feedback is in time order. If two feedback items do not agree, use the latest item. "
+    "If a previous plan exists, update that plan to apply the feedback. Do not start from zero."
 )
 
 FINAL_PLAN_INSTRUCTION = (
-    "No more research or questions are allowed. You MUST return a final plan now, with "
-    "empty research_requests and empty missing_user_info. State any assumptions in the "
-    "rationale."
+    "Do not ask the user more questions. "
+    "You must return a final plan now with empty missing_user_info. "
+    "State all assumptions in the rationale."
 )
 
 
 class PlanDraft(BaseModel):
-    """The part of the plan the LLM is responsible for."""
+    """Part of the plan that the LLM creates."""
 
-    summary: str = Field(description="One-sentence overview of the plan.")
+    summary: str = Field(description="One-sentence summary of the plan.")
     sessions: list[str] = Field(
-        description="One entry per weekly session, e.g. 'Mon: easy run, 40 min'."
+        description="One entry for each weekly session, for example 'Mon: easy run, 40 min'."
     )
     rationale: str = Field(
-        description="Why this plan fits the user, grounded in the provided knowledge."
+        description="Why this plan fits the user, based on the found knowledge."
+    )
+    sources: list[str] = Field(
+        default_factory=list,
+        description="URLs of sources from search_knowledge or search_web that support this plan.",
     )
 
 
 class GapDraft(BaseModel):
-    topic: str = Field(description="Short name of the missing information.")
-    description: str = Field(description="What exactly the user should tell us and why.")
+    topic: str = Field(description="Short name of the missing user information.")
+    description: str = Field(description="Exact information the user must give and why.")
 
 
 class PlannerOutput(BaseModel):
     plan: PlanDraft | None = Field(
-        default=None, description="The plan, or a rough draft while information is missing."
-    )
-    research_requests: list[str] = Field(
-        default_factory=list,
-        description="Topics to research on the web because the knowledge is insufficient.",
+        default=None,
+        description="The plan, or a rough draft while user information is missing.",
     )
     missing_user_info: list[GapDraft] = Field(
         default_factory=list,
-        description="Personal information only the user can provide.",
+        description="Personal information that only the user can give.",
     )
 
 
-def _planner_llm() -> Any:
-    return ChatGoogleGenerativeAI(model=MODEL_NAME).with_structured_output(PlannerOutput)
+@lru_cache
+def _llm() -> Any:
+    # Create on first use so module import needs no API key.
+    return ChatGoogleGenerativeAI(model=MODEL_NAME).bind_tools(
+        RESEARCH_TOOLS, **ProviderStrategy(PlannerOutput).to_model_kwargs()
+    )
+
+
+def _planner_step(state: MessagesState) -> dict[str, Any]:
+    return {"messages": [_llm().invoke([SystemMessage(PLANNER_SYSTEM_PROMPT), *state["messages"]])]}
+
+
+def _build_plan_loop() -> CompiledStateGraph:
+    builder = StateGraph(MessagesState)
+    builder.add_node("planner", _planner_step)
+    builder.add_node("tools", ToolNode(RESEARCH_TOOLS))
+    builder.add_edge(START, "planner")
+    builder.add_conditional_edges("planner", tools_condition)
+    builder.add_edge("tools", "planner")
+    return builder.compile()
+
+
+plan_loop = _build_plan_loop()
 
 
 def _previous_plan(state: AppState, history: History) -> Plan | None:
-    """The plan of this thread, or else the user's last accepted plan from the store."""
+    """Return the plan of this thread, or the last accepted plan from the store."""
     plan = state.get("plan")
     if plan is not None:
         return plan
@@ -83,11 +120,7 @@ def _previous_plan(state: AppState, history: History) -> Plan | None:
 
 def _build_prompt(history: History, previous: Plan | None, final_round: bool) -> str:
     facts = "\n".join(f"- {key}: {value}" for key, value in history["user_facts"].items())
-    knowledge = "\n".join(
-        f"- {source['title']} ({source['url']}): {source['takeaway']}"
-        for source in history["knowledge"]
-    )
-    prompt = f"User facts:\n{facts or '- (none)'}\n\nKnowledge:\n{knowledge or '- (none yet)'}"
+    prompt = f"User facts:\n{facts or '- (none)'}"
 
     feedback = history["feedback"]
     if feedback:
@@ -106,22 +139,15 @@ def _build_prompt(history: History, previous: Plan | None, final_round: bool) ->
     return prompt
 
 
-def _knowledge_query(history: History) -> str:
-    facts = "\n".join(f"{key}: {value}" for key, value in history["user_facts"].items())
-    recent_feedback = "\n".join(history["feedback"][-3:])
-    return "\n".join(part for part in (facts, recent_feedback) if part).strip()
-
-
 def create_plan(
     state: AppState, config: RunnableConfig, store: BaseStore
-) -> Command[Literal["search_web", "ask_followup_poll", "ask_plan_review", "__end__"]]:
-    """Builds a plan or asks for what is missing, then routes itself.
+) -> Command[Literal["ask_followup_poll", "ask_plan_review", "__end__"]]:
+    """Build a plan with the tool loop and route to the next node.
 
-    - research requests -> search_web
-    - missing user info -> ask_followup_poll
-    - ready plan        -> ask_plan_review
-    A pending follow-up poll is asked first; accepting the draft there ends the run.
-    After MAX_GAP_ROUNDS the planner must return a final plan, which bounds the loops.
+    - missing user information -> ask_followup_poll
+    - ready plan               -> ask_plan_review
+    If a pending follow-up poll exists, ask it first; draft acceptance ends the run.
+    After MAX_GAP_ROUNDS, the planner must return a final plan.
     """
     asked: AppState = {}
     interaction = state.get("pending_interaction")
@@ -135,37 +161,39 @@ def create_plan(
     final_round = gap_rounds >= MAX_GAP_ROUNDS
 
     history = load_history(store, user_id_from(config))
-    knowledge_query = state.get("knowledge_query") or _knowledge_query(history)
-    history["knowledge"] = load_knowledge(store, knowledge_query)
     previous = _previous_plan(state, history)
-    output: PlannerOutput = _planner_llm().invoke(
-        [
-            ("system", PLANNER_SYSTEM_PROMPT),
-            ("human", _build_prompt(history, previous, final_round)),
-        ]
+    result = plan_loop.invoke(
+        {"messages": [("human", _build_prompt(history, previous, final_round))]},
+        {**config, "recursion_limit": PLANNER_RECURSION_LIMIT},
+    )
+    output = PlannerOutput.model_validate_json(result["messages"][-1].text)
+    knowledge_calls = sum(
+        message.type == "tool" and message.name == search_knowledge.name
+        for message in result["messages"]
+    )
+    web_calls = sum(
+        message.type == "tool" and message.name == search_web.name
+        for message in result["messages"]
     )
 
-    requests = [] if final_round else output.research_requests
     gaps: list[InformationGap] = (
         []
         if final_round
-        else [{"topic": gap.topic, "description": gap.description} for gap in output.missing_user_info]
+        else [
+            {"topic": gap.topic, "description": gap.description}
+            for gap in output.missing_user_info
+        ]
     )
-    if output.plan is None and not requests and not gaps:
-        raise RuntimeError("create_plan: the LLM returned no plan and nothing to research or ask")
+    if output.plan is None and not gaps:
+        raise RuntimeError("create_plan: LLM returned no plan and no missing user information")
 
-    is_draft = bool(requests or gaps)
+    is_draft = bool(gaps)
     update: AppState = {
         **asked,
         "plan_accepted": None,
-        "research_requests": requests,
         "information_gaps": gaps,
         "gap_rounds": gap_rounds + 1 if is_draft else gap_rounds,
     }
-    if requests:
-        update["knowledge_query"] = "\n".join(requests)
-    elif knowledge_query:
-        update["knowledge_query"] = knowledge_query
 
     if output.plan is not None:
         version = (previous["version"] if previous is not None else 0) + 1
@@ -174,7 +202,7 @@ def create_plan(
             "summary": output.plan.summary,
             "sessions": output.plan.sessions,
             "rationale": output.plan.rationale,
-            "sources": [source["url"] for source in history["knowledge"]],
+            "sources": output.plan.sources,
             "is_draft": is_draft,
         }
         update["plan"] = plan
@@ -182,14 +210,14 @@ def create_plan(
     else:
         log = "create_plan: no plan yet"
 
-    if requests:
-        goto: Literal["search_web", "ask_followup_poll", "ask_plan_review"] = "search_web"
-    elif gaps:
-        goto = "ask_followup_poll"
-    else:
-        goto = "ask_plan_review"
+    goto: Literal["ask_followup_poll", "ask_plan_review"] = (
+        "ask_followup_poll" if gaps else "ask_plan_review"
+    )
     update["log"] = [
         *asked.get("log", []),
-        f"{log}, {len(requests)} research requests, {len(gaps)} user gaps -> {goto}",
+        (
+            f"{log} ({knowledge_calls} knowledge searches, {web_calls} web searches), "
+            f"{len(gaps)} user gaps -> {goto}"
+        ),
     ]
     return Command(update=update, goto=goto)
