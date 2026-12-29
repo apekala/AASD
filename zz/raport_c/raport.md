@@ -46,9 +46,11 @@ Baza wiedzy jest wspólna, pozostałe dane są osobne dla każdego użytkownika.
 
 ### Mechanizm RAG
 
-Do przechowywania faktów znalezionych w internecie wykorzystano system RAG. Model Gemini wyszukuje informacje w Google, a do bazy wiedzy trafiają tytuł i adres źródła oraz wnioski z niego. Całe strony nie są pobierane. Przy tworzeniu planu model najpierw przeszukuje bazę wiedzy, a po nowe informacje sięga do internetu tylko wtedy, gdy zapisane nie wystarczają. Sam formułuje zapytania i decyduje, ile razy wyszukiwać.
+Do przechowywania wiedzy pozyskanej z internetu wykorzystano wspólną bazę LangGraph Store. Model planujący najpierw przeszukuje bazę narzędziem `search_knowledge`, a gdy zapisane informacje są niewystarczające, wykonuje nowe wyszukiwanie Google za pomocą narzędzia `search_web`. Wyszukiwanie realizuje model Gemini z wbudowaną funkcją Google Search. Nie pobiera całych stron; z metadanych odpowiedzi i cytowań wyodrębnia tytuł, adres źródła oraz wnioski wynikające z danego źródła.
 
-Tytuł, wnioski, temat i dyscyplina mają osobne embeddingi (`gemini-embedding-001`), przechowywane razem z wpisami w bazie danych obsługiwanej przez środowisko uruchomieniowe LangGraph. Wpisy wybierane są według podobieństwa kosinusowego najlepiej pasującego pola, bez progu podobieństwa. Stare wpisy są usuwane, a rozmiar bazy jest ograniczony. Liczba źródeł z wyszukiwania i wpisów przekazywanych do modelu, czas przechowywania i rozmiar bazy są konfigurowalne.
+Model sam formułuje zapytania i decyduje, które wyszukania są potrzebne. Wyniki mogą być zapisywane ponownie i wykorzystywane przez wszystkich użytkowników. Każdy wpis zawiera adres URL, tytuł, wnioski oraz informacje o temacie i dyscyplinie.
+
+Embeddingi tworzy model `gemini-embedding-001`. Osobne embeddingi są generowane dla tytułu, wniosków, tematu i dyscypliny, a wyników wyszukiwania dokonuje się przez semantyczne porównanie zapytań z polami wpisów. Wyniki o zbyt niskim podobieństwie są odrzucane według konfigurowalnego progu. Stare wpisy są usuwane, a liczba przechowywanych źródeł jest ograniczana. Czasy retencji, rozmiar bazy, limit liczby wyników oraz zakres wyników wyszukiwania internetowego są konfigurowalne.
 
 ## Scenariusze działania
 
